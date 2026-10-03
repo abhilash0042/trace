@@ -3,3 +3,9 @@ maple_data/.cache/
 maple_data/*.zip
 maple_data/maple_collections_release/
 maple_data/maple_collections_voice/
+work/
+out/
+.venv/
+*.duckdb
+__pycache__/
+.pytest_cache/

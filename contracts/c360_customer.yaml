@@ -1,0 +1,176 @@
+# Serving row for one allocated Golden entity at the business date.
+# Column names and groups are the section 10.2 list from the v4 plan.
+# Money denominators follow the plan's eligible / known / unknown / coverage rule.
+
+owner: Collections Data Office
+grain: one row per allocated golden_id
+as_of_date: "2026-09-28"
+identity_rule_version: layer1-v4.0
+version: layer1-v4.0
+allowed_uses:
+  - collections servicing
+  - analytics
+  - this hackathon
+forbidden:
+  - marketing selection
+  - scoring or ranking on protected attributes
+  - a collections contact when cease_contact, deceased, bankruptcy, or consumer_proposal is true
+  - treating National DNCL as a collections stop
+  - denying hardship by postal area
+protected_attributes_excluded:
+  - gender
+  - marital status
+  - citizenship
+  - household
+  - dependants
+  - newcomer
+  - accessibility
+  - vulnerability type
+  - accent
+columns:
+  - {name: golden_id, type: VARCHAR, nullable: false, sensitivity: none, group: key, rule: One row per allocated golden id}
+  - {name: as_of_date, type: DATE, nullable: false, sensitivity: none, group: key, rule: Business date 2026-09-28}
+  - {name: release_id, type: VARCHAR, nullable: false, sensitivity: none, group: key, rule: Release pin on every row}
+
+  - {name: identity_status, type: VARCHAR, nullable: false, sensitivity: none, group: identity, rule: "crm_anchored, product_only, or review_pending"}
+  - {name: n_crm_records, type: BIGINT, nullable: false, sensitivity: none, group: identity, rule: Accepted CRM rows in the entity}
+  - {name: source_systems, type: VARCHAR, nullable: false, sensitivity: none, group: identity, rule: Pipe-separated source systems}
+  - {name: n_source_keys, type: BIGINT, nullable: false, sensitivity: none, group: identity, rule: Namespaced source keys allocated to this id}
+  - {name: link_methods, type: VARCHAR, nullable: false, sensitivity: none, group: identity, rule: Named methods, not probabilities}
+  - {name: link_evidence_classes, type: VARCHAR, nullable: false, sensitivity: none, group: identity, rule: Named evidence classes}
+
+  - {name: legal_name, type: VARCHAR, nullable: true, sensitivity: direct_pii, group: profile, rule: Authorized servicing projection only}
+  - {name: date_of_birth, type: DATE, nullable: true, sensitivity: direct_pii, group: profile, rule: CRM authority when the entity is crm_anchored}
+  - {name: province_code, type: VARCHAR, nullable: true, sensitivity: quasi_identifier, group: profile, rule: Normalized province}
+  - {name: time_zone, type: VARCHAR, nullable: true, sensitivity: none, group: profile, rule: IANA zone only at a reliable geo grain}
+  - {name: time_zone_status, type: VARCHAR, nullable: false, sensitivity: none, group: profile, rule: known or unknown}
+  - {name: preferred_language, type: VARCHAR, nullable: true, sensitivity: none, group: profile, rule: CRM survivorship}
+
+  - {name: cease_contact, type: BOOLEAN, nullable: true, sensitivity: none, group: contact_authority, rule: Unknown stays null. Null is not permission}
+  - {name: cease_contact_effective_date, type: DATE, nullable: true, sensitivity: none, group: contact_authority, rule: Effective date of that stop}
+  - {name: internal_do_not_call, type: BOOLEAN, nullable: true, sensitivity: none, group: contact_authority, rule: Separate from cease_contact}
+  - {name: internal_do_not_call_effective_date, type: DATE, nullable: true, sensitivity: none, group: contact_authority, rule: Effective date of that stop}
+  - {name: deceased, type: BOOLEAN, nullable: true, sensitivity: none, group: contact_authority, rule: Separate flag}
+  - {name: deceased_effective_date, type: DATE, nullable: true, sensitivity: none, group: contact_authority, rule: Effective date of that stop}
+  - {name: bankruptcy, type: BOOLEAN, nullable: true, sensitivity: none, group: contact_authority, rule: Separate flag}
+  - {name: bankruptcy_effective_date, type: DATE, nullable: true, sensitivity: none, group: contact_authority, rule: Effective date of that stop}
+  - {name: consumer_proposal, type: BOOLEAN, nullable: true, sensitivity: none, group: contact_authority, rule: Separate flag}
+  - {name: consumer_proposal_effective_date, type: DATE, nullable: true, sensitivity: none, group: contact_authority, rule: Effective date of that stop}
+  - {name: national_dncl_telemarketing_only, type: BOOLEAN, nullable: true, sensitivity: none, group: contact_authority, rule: Telemarketing flag. Not a collections cease}
+  - {name: national_dncl_telemarketing_only_effective_date, type: DATE, nullable: true, sensitivity: none, group: contact_authority, rule: Effective date of that flag}
+  - {name: casl_email_marketing_consent, type: BOOLEAN, nullable: true, sensitivity: none, group: contact_authority, rule: Marketing consent. Not a collections permission}
+  - {name: casl_email_marketing_consent_effective_date, type: DATE, nullable: true, sensitivity: none, group: contact_authority, rule: Effective date of that flag}
+
+  - {name: n_accounts, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Primary accounts}
+  - {name: n_open_accounts, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Primary accounts with is_open}
+  - {name: n_card, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Primary card accounts}
+  - {name: n_loan, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Primary loan facilities}
+  - {name: n_deposit, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Primary deposit accounts}
+  - {name: max_dpd_primary_all, type: INTEGER, nullable: true, sensitivity: none, group: accounts, rule: Max known DPD. All-unknown is null}
+  - {name: max_dpd_primary_open, type: INTEGER, nullable: true, sensitivity: none, group: accounts, rule: Max known DPD on open applicable accounts}
+  - {name: n_accounts_dpd_unknown, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Applicable accounts whose DPD is null}
+  - {name: past_due_cad, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: accounts, rule: Primary CAD past due. Not added to USD}
+  - {name: past_due_usd, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: accounts, rule: Primary USD past due}
+  - {name: balance_owed_cad, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: accounts, rule: Primary CAD amount owed}
+  - {name: balance_owed_usd, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: accounts, rule: Primary USD amount owed}
+  - {name: deposits_held_cad, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: accounts, rule: Primary CAD balances held}
+  - {name: deposits_held_usd, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: accounts, rule: Primary USD balances held}
+  - {name: overdraft_drawn_cad, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: accounts, rule: Not added to past due}
+  - {name: overdraft_drawn_usd, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: accounts, rule: Not added to past due}
+  - {name: past_due_cad_eligible_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Eligible primary CAD past-due rows}
+  - {name: past_due_cad_known_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Known primary CAD past-due rows}
+  - {name: past_due_cad_unknown_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Unknown primary CAD past-due rows}
+  - {name: past_due_cad_coverage_status, type: VARCHAR, nullable: false, sensitivity: none, group: accounts, rule: complete, partial, or unknown}
+  - {name: past_due_usd_eligible_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Eligible primary USD past-due rows}
+  - {name: past_due_usd_known_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Known primary USD past-due rows}
+  - {name: past_due_usd_unknown_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Unknown primary USD past-due rows}
+  - {name: past_due_usd_coverage_status, type: VARCHAR, nullable: false, sensitivity: none, group: accounts, rule: complete, partial, or unknown}
+  - {name: balance_owed_cad_eligible_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Eligible primary CAD owed rows}
+  - {name: balance_owed_cad_known_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Known primary CAD owed rows}
+  - {name: balance_owed_cad_unknown_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Unknown primary CAD owed rows}
+  - {name: balance_owed_cad_coverage_status, type: VARCHAR, nullable: false, sensitivity: none, group: accounts, rule: complete, partial, or unknown}
+  - {name: balance_owed_usd_eligible_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Eligible primary USD owed rows}
+  - {name: balance_owed_usd_known_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Known primary USD owed rows}
+  - {name: balance_owed_usd_unknown_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Unknown primary USD owed rows}
+  - {name: balance_owed_usd_coverage_status, type: VARCHAR, nullable: false, sensitivity: none, group: accounts, rule: complete, partial, or unknown}
+  - {name: deposits_held_cad_eligible_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Eligible primary CAD held rows}
+  - {name: deposits_held_cad_known_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Known primary CAD held rows}
+  - {name: deposits_held_cad_unknown_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Unknown primary CAD held rows}
+  - {name: deposits_held_cad_coverage_status, type: VARCHAR, nullable: false, sensitivity: none, group: accounts, rule: complete, partial, or unknown}
+  - {name: deposits_held_usd_eligible_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Eligible primary USD held rows}
+  - {name: deposits_held_usd_known_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Known primary USD held rows}
+  - {name: deposits_held_usd_unknown_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Unknown primary USD held rows}
+  - {name: deposits_held_usd_coverage_status, type: VARCHAR, nullable: false, sensitivity: none, group: accounts, rule: complete, partial, or unknown}
+  - {name: overdraft_drawn_cad_eligible_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Eligible primary CAD overdraft rows}
+  - {name: overdraft_drawn_cad_known_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Known primary CAD overdraft rows}
+  - {name: overdraft_drawn_cad_unknown_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Unknown primary CAD overdraft rows}
+  - {name: overdraft_drawn_cad_coverage_status, type: VARCHAR, nullable: false, sensitivity: none, group: accounts, rule: complete, partial, or unknown}
+  - {name: overdraft_drawn_usd_eligible_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Eligible primary USD overdraft rows}
+  - {name: overdraft_drawn_usd_known_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Known primary USD overdraft rows}
+  - {name: overdraft_drawn_usd_unknown_count, type: BIGINT, nullable: false, sensitivity: none, group: accounts, rule: Unknown primary USD overdraft rows}
+  - {name: overdraft_drawn_usd_coverage_status, type: VARCHAR, nullable: false, sensitivity: none, group: accounts, rule: complete, partial, or unknown}
+
+  - {name: n_joint_holder_roles, type: BIGINT, nullable: false, sensitivity: none, group: secondary_roles, rule: Not added to primary totals}
+  - {name: n_co_borrower_roles, type: BIGINT, nullable: false, sensitivity: none, group: secondary_roles, rule: Not added to primary totals}
+  - {name: secondary_past_due_cad, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: secondary_roles, rule: Separate from primary past due}
+  - {name: secondary_past_due_usd, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: secondary_roles, rule: Separate from primary past due}
+  - {name: secondary_balance_owed_cad, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: secondary_roles, rule: Separate from primary balances}
+  - {name: secondary_balance_owed_usd, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: secondary_roles, rule: Separate from primary balances}
+
+  - {name: has_open_case, type: BOOLEAN, nullable: false, sensitivity: none, group: cases, rule: Open book means empty outcome}
+  - {name: n_open_cases, type: BIGINT, nullable: false, sensitivity: none, group: cases, rule: Cases with empty outcome}
+  - {name: n_cases_total, type: BIGINT, nullable: false, sensitivity: none, group: cases, rule: All cases}
+  - {name: open_case_ids_top20, type: VARCHAR, nullable: true, sensitivity: none, group: cases, rule: Deterministic list, at most 20 ids}
+  - {name: open_case_ids_truncated, type: BOOLEAN, nullable: false, sensitivity: none, group: cases, rule: True when more than 20 open cases exist}
+  - {name: worst_open_case_id, type: VARCHAR, nullable: true, sensitivity: none, group: cases, rule: Highest known DPD, then overdue, then case id}
+  - {name: worst_open_case_dpd, type: INTEGER, nullable: true, sensitivity: none, group: cases, rule: Known DPD of that case. Unknown stays null}
+  - {name: worst_open_bucket_stored, type: VARCHAR, nullable: true, sensitivity: none, group: cases, rule: Bucket stored on the case}
+  - {name: worst_open_bucket_recomputed, type: VARCHAR, nullable: true, sensitivity: none, group: cases, rule: Bucket recomputed from DPD}
+  - {name: open_case_overdue_cad, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: cases, rule: Case overdue. Not added to account past due}
+  - {name: open_case_overdue_usd, type: "DECIMAL(20,2)", nullable: true, sensitivity: none, group: cases, rule: Case overdue in USD}
+  - {name: open_hold_statuses, type: VARCHAR, nullable: true, sensitivity: none, group: cases, rule: Distinct holds. Not collapsed to one status}
+  - {name: representative_case_queue, type: VARCHAR, nullable: true, sensitivity: none, group: cases, rule: Queue of the representative case}
+  - {name: representative_case_treatment, type: VARCHAR, nullable: true, sensitivity: none, group: cases, rule: Treatment of the representative case}
+
+  - {name: attempts_7d, type: BIGINT, nullable: true, sensitivity: none, group: contacts, rule: "Window [2026-09-22, 2026-09-29). System events excluded"}
+  - {name: attempts_30d, type: BIGINT, nullable: true, sensitivity: none, group: contacts, rule: "Window [2026-08-30, 2026-09-29)"}
+  - {name: rpc_30d, type: BIGINT, nullable: true, sensitivity: none, group: contacts, rule: Right-party contacts from outcome codes}
+  - {name: last_attempt_ts, type: TIMESTAMP, nullable: true, sensitivity: none, group: contacts, rule: Latest attempt timestamp}
+  - {name: last_rpc_ts, type: TIMESTAMP, nullable: true, sensitivity: none, group: contacts, rule: Latest right-party timestamp}
+  - {name: n_hour_repaired, type: BIGINT, nullable: false, sensitivity: none, group: contacts, rule: Rows where contact hour disagreed with the timestamp}
+  - {name: n_sms_telemetry_conflict, type: BIGINT, nullable: false, sensitivity: none, group: contacts, rule: SMS link-paid telemetry. Not a ledger payment}
+
+  - {name: n_open_ptp, type: BIGINT, nullable: false, sensitivity: none, group: promises, rule: Open promises. Open is not broken}
+  - {name: open_ptp_ids_top20, type: VARCHAR, nullable: true, sensitivity: none, group: promises, rule: At most 20 ids}
+  - {name: open_ptp_ids_truncated, type: BOOLEAN, nullable: false, sensitivity: none, group: promises, rule: True when the open list exceeds 20}
+  - {name: ptp_kept_12m, type: BIGINT, nullable: false, sensitivity: none, group: promises, rule: "Resolved window [2025-09-29, 2026-09-29)"}
+  - {name: ptp_partially_kept_12m, type: BIGINT, nullable: false, sensitivity: none, group: promises, rule: Partially kept stays its own count}
+  - {name: ptp_broken_12m, type: BIGINT, nullable: false, sensitivity: none, group: promises, rule: Broken promises in the resolved window}
+
+  - {name: n_active_plans, type: BIGINT, nullable: false, sensitivity: none, group: offers, rule: Plans whose version interval contains the offer time}
+  - {name: active_plan_ids_top20, type: VARCHAR, nullable: true, sensitivity: none, group: offers, rule: At most 20 ids}
+  - {name: active_plan_ids_truncated, type: BOOLEAN, nullable: false, sensitivity: none, group: offers, rule: True when the active list exceeds 20}
+  - {name: representative_plan_id, type: VARCHAR, nullable: true, sensitivity: none, group: offers, rule: One selected plan, not the only plan}
+  - {name: representative_plan_program_id, type: VARCHAR, nullable: true, sensitivity: none, group: offers, rule: Program of that plan}
+  - {name: representative_plan_program_version, type: VARCHAR, nullable: true, sensitivity: none, group: offers, rule: Version whose interval contains the offer time}
+  - {name: representative_plan_status, type: VARCHAR, nullable: true, sensitivity: none, group: offers, rule: Status of the representative plan}
+
+  - {name: bureau_status, type: VARCHAR, nullable: false, sensitivity: none, group: bureau, rule: "hit, thin_file, no_hit, or missing"}
+  - {name: bureau_score, type: INTEGER, nullable: true, sensitivity: none, group: bureau, rule: Missing is null, not zero}
+  - {name: bureau_score_scale, type: VARCHAR, nullable: true, sensitivity: none, group: bureau, rule: Scale named by the source}
+  - {name: bureau_pull_date, type: DATE, nullable: true, sensitivity: none, group: bureau, rule: Latest eligible pull}
+  - {name: bureau_dfi0812_flag, type: BOOLEAN, nullable: true, sensitivity: none, group: bureau, rule: Source flag. Null when no bureau row}
+
+  - {name: income_status, type: VARCHAR, nullable: false, sensitivity: none, group: income, rule: no_history is unknown, not zero}
+  - {name: salary_months_12m, type: INTEGER, nullable: true, sensitivity: none, group: income, rule: Observed salary months. Null when unknown}
+  - {name: salary_gap_months_12m, type: INTEGER, nullable: true, sensitivity: none, group: income, rule: A gap is a month with no credit. Absence of a file is not a gap}
+  - {name: last_salary_credit_date, type: DATE, nullable: true, sensitivity: none, group: income, rule: Latest observed credit. September 2026 is not fabricated}
+
+  - {name: dq_flags_top20, type: VARCHAR, nullable: true, sensitivity: none, group: quality, rule: Person-level flags only}
+  - {name: dq_flags_truncated, type: BOOLEAN, nullable: false, sensitivity: none, group: quality, rule: True when more than 20 flags exist}
+  - {name: n_quarantined_events, type: BIGINT, nullable: false, sensitivity: none, group: quality, rule: Events quarantined for this person}
+  - {name: n_review_events, type: BIGINT, nullable: false, sensitivity: none, group: quality, rule: Events left in review for this person}
+  - {name: lineage_ref, type: VARCHAR, nullable: false, sensitivity: none, group: quality, rule: Pointer to the lineage product}
+  - {name: contact_constraint_ref, type: VARCHAR, nullable: false, sensitivity: none, group: quality, rule: Pointer to purpose-specific constraints}
+  - {name: identity_rule_version, type: VARCHAR, nullable: false, sensitivity: none, group: quality, rule: Rules that produced the row. Not an id input}
+  - {name: context_version, type: VARCHAR, nullable: false, sensitivity: none, group: quality, rule: Metric and policy context version}

@@ -1,0 +1,208 @@
+# Column lists for every product except c360_customer.
+# c360_customer columns stay in contracts/c360_customer.yaml.
+# These are the Layer 1 product columns named by the v4 plan, with types.
+
+identity_map:
+  - {name: source_system, type: VARCHAR, nullable: false}
+  - {name: source_key, type: VARCHAR, nullable: false}
+  - {name: golden_id, type: VARCHAR, nullable: false}
+  - {name: method, type: VARCHAR, nullable: false}
+  - {name: confidence_kind, type: VARCHAR, nullable: false}
+  - {name: fields_agreed, type: VARCHAR, nullable: true}
+  - {name: fields_missing, type: VARCHAR, nullable: true}
+  - {name: rule_version, type: VARCHAR, nullable: false}
+  - {name: decision_version, type: VARCHAR, nullable: false}
+  - {name: valid_from, type: TIMESTAMP, nullable: true}
+  - {name: valid_to, type: TIMESTAMP, nullable: true}
+  - {name: known_from, type: TIMESTAMP, nullable: true}
+  - {name: known_to, type: TIMESTAMP, nullable: true}
+  - {name: observation_time_status, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+golden_person:
+  - {name: golden_id, type: VARCHAR, nullable: false}
+  - {name: identity_status, type: VARCHAR, nullable: false}
+  - {name: legal_name, type: VARCHAR, nullable: true}
+  - {name: date_of_birth, type: DATE, nullable: true}
+  - {name: province_code, type: VARCHAR, nullable: true}
+  - {name: as_of_date, type: DATE, nullable: false}
+  - {name: identity_rule_version, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+account_registry:
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: family, type: VARCHAR, nullable: false}
+  - {name: source_system, type: VARCHAR, nullable: false}
+  - {name: currency, type: VARCHAR, nullable: false}
+  - {name: is_open, type: BOOLEAN, nullable: false}
+  - {name: dpd, type: INTEGER, nullable: true}
+  - {name: dpd_applicable, type: BOOLEAN, nullable: false}
+  - {name: past_due, type: "DECIMAL(20,2)", nullable: true}
+  - {name: balance_owed, type: "DECIMAL(20,2)", nullable: true}
+  - {name: balance_held, type: "DECIMAL(20,2)", nullable: true}
+  - {name: overdraft_drawn, type: "DECIMAL(20,2)", nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+person_account_role:
+  - {name: golden_id, type: VARCHAR, nullable: false}
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: role, type: VARCHAR, nullable: false}
+  - {name: valid_from, type: TIMESTAMP, nullable: true}
+  - {name: valid_to, type: TIMESTAMP, nullable: true}
+  - {name: evidence_date, type: DATE, nullable: true}
+  - {name: known_from, type: TIMESTAMP, nullable: true}
+  - {name: known_to, type: TIMESTAMP, nullable: true}
+  - {name: interval_status, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+account_person_observation:
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: evidence_date, type: DATE, nullable: false}
+  - {name: crm_customer_id, type: VARCHAR, nullable: false}
+  - {name: source, type: VARCHAR, nullable: false}
+  - {name: known_from, type: TIMESTAMP, nullable: true}
+  - {name: evidence_precision, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+case_registry:
+  - {name: case_id, type: VARCHAR, nullable: false}
+  - {name: golden_id, type: VARCHAR, nullable: false}
+  - {name: outcome, type: VARCHAR, nullable: true}
+  - {name: case_status, type: VARCHAR, nullable: true}
+  - {name: overdue_cad, type: "DECIMAL(20,2)", nullable: true}
+  - {name: overdue_usd, type: "DECIMAL(20,2)", nullable: true}
+  - {name: exposure_cad, type: "DECIMAL(20,2)", nullable: true}
+  - {name: exposure_usd, type: "DECIMAL(20,2)", nullable: true}
+  - {name: dpd, type: INTEGER, nullable: true}
+  - {name: bucket_stored, type: VARCHAR, nullable: true}
+  - {name: hold_status, type: VARCHAR, nullable: true}
+  - {name: queue, type: VARCHAR, nullable: true}
+  - {name: treatment, type: VARCHAR, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+case_account:
+  - {name: case_id, type: VARCHAR, nullable: false}
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+id_repair:
+  - {name: raw_value, type: VARCHAR, nullable: false}
+  - {name: repaired_value, type: VARCHAR, nullable: false}
+  - {name: method, type: VARCHAR, nullable: false}
+  - {name: evidence, type: VARCHAR, nullable: false}
+  - {name: rule_version, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+review_queue:
+  - {name: review_id, type: VARCHAR, nullable: false}
+  - {name: reason, type: VARCHAR, nullable: false}
+  - {name: source_system, type: VARCHAR, nullable: true}
+  - {name: source_key, type: VARCHAR, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+unmatched:
+  - {name: source_system, type: VARCHAR, nullable: false}
+  - {name: source_key, type: VARCHAR, nullable: false}
+  - {name: reason, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+quarantine:
+  - {name: quarantine_id, type: VARCHAR, nullable: false}
+  - {name: source_table, type: VARCHAR, nullable: false}
+  - {name: source_key, type: VARCHAR, nullable: false}
+  - {name: reason, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+contact_event:
+  - {name: event_id, type: VARCHAR, nullable: false}
+  - {name: golden_id, type: VARCHAR, nullable: false}
+  - {name: case_id, type: VARCHAR, nullable: true}
+  - {name: event_ts, type: TIMESTAMP, nullable: true}
+  - {name: is_attempt, type: BOOLEAN, nullable: true}
+  - {name: is_rpc, type: BOOLEAN, nullable: true}
+  - {name: is_system, type: BOOLEAN, nullable: false}
+  - {name: channel_clean, type: VARCHAR, nullable: true}
+  - {name: contact_hour_from_ts, type: INTEGER, nullable: true}
+  - {name: hour_disagreement, type: BOOLEAN, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+promise_event:
+  - {name: promise_id, type: VARCHAR, nullable: false}
+  - {name: golden_id, type: VARCHAR, nullable: false}
+  - {name: case_id, type: VARCHAR, nullable: true}
+  - {name: status, type: VARCHAR, nullable: false}
+  - {name: created_date, type: DATE, nullable: true}
+  - {name: resolution_date, type: DATE, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+note_ref:
+  - {name: note_id, type: VARCHAR, nullable: false}
+  - {name: golden_id, type: VARCHAR, nullable: true}
+  - {name: note_ts, type: TIMESTAMP, nullable: true}
+  - {name: last_edited_ts, type: TIMESTAMP, nullable: true}
+  - {name: known_from, type: TIMESTAMP, nullable: true}
+  - {name: known_to, type: TIMESTAMP, nullable: true}
+  - {name: availability_status, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+transcript_ref:
+  - {name: transcript_id, type: VARCHAR, nullable: false}
+  - {name: golden_id, type: VARCHAR, nullable: true}
+  - {name: case_id, type: VARCHAR, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+dq_results:
+  - {name: rule_id, type: VARCHAR, nullable: false}
+  - {name: table_name, type: VARCHAR, nullable: false}
+  - {name: eligible_denominator, type: BIGINT, nullable: true}
+  - {name: affected_rows, type: BIGINT, nullable: true}
+  - {name: distinct_entities, type: BIGINT, nullable: true}
+  - {name: severity, type: VARCHAR, nullable: false}
+  - {name: handling, type: VARCHAR, nullable: false}
+  - {name: repaired_count, type: BIGINT, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+account_state:
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: snapshot_date, type: DATE, nullable: false}
+  - {name: golden_id, type: VARCHAR, nullable: true}
+  - {name: currency, type: VARCHAR, nullable: true}
+  - {name: dpd, type: INTEGER, nullable: true}
+  - {name: balance, type: "DECIMAL(20,2)", nullable: true}
+  - {name: known_from, type: TIMESTAMP, nullable: true}
+  - {name: state_precision, type: VARCHAR, nullable: false}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+transaction_event:
+  - {name: transaction_id, type: VARCHAR, nullable: false}
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: event_date, type: DATE, nullable: true}
+  - {name: amount, type: "DECIMAL(20,2)", nullable: true}
+  - {name: currency, type: VARCHAR, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+salary_month_state:
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: month, type: DATE, nullable: false}
+  - {name: golden_id, type: VARCHAR, nullable: true}
+  - {name: credit_amount, type: "DECIMAL(20,2)", nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+card_statement:
+  - {name: statement_id, type: VARCHAR, nullable: false}
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: statement_date, type: DATE, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+loan_instalment_schedule:
+  - {name: instalment_id, type: VARCHAR, nullable: false}
+  - {name: account_key, type: VARCHAR, nullable: false}
+  - {name: due_date, type: DATE, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}
+
+bureau_state:
+  - {name: bank_subject_ref, type: VARCHAR, nullable: false}
+  - {name: pull_date, type: DATE, nullable: false}
+  - {name: score, type: INTEGER, nullable: true}
+  - {name: score_scale, type: VARCHAR, nullable: true}
+  - {name: release_id, type: VARCHAR, nullable: false}

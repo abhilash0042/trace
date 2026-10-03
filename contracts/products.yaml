@@ -1,0 +1,121 @@
+# Downstream tables. Layer 2 joins on golden_id. Histories stay separate from c360_customer.
+# batch tells the other teams when a real population file will exist.
+# The fixture release writes every product. History files in that release are empty schema shells.
+
+as_of_date: "2026-09-28"
+products:
+  - name: c360_customer
+    grain: one allocated Golden entity at 2026-09-28
+    keys: [golden_id]
+    batch: current_book
+    fixture: true
+  - name: identity_map
+    grain: one namespaced source key to one golden_id
+    keys: [source_system, source_key]
+    batch: current_book
+    fixture: true
+  - name: golden_person
+    grain: one allocated Golden entity, current version
+    keys: [golden_id]
+    batch: current_book
+    fixture: true
+  - name: account_registry
+    grain: one current card, loan, or deposit account
+    keys: [account_key]
+    batch: current_book
+    fixture: true
+  - name: person_account_role
+    grain: one person, one account, one role
+    keys: [golden_id, account_key, role]
+    batch: current_book
+    fixture: true
+  - name: case_registry
+    grain: one case with its repaired customer
+    keys: [case_id]
+    batch: current_book
+    fixture: true
+  - name: case_account
+    grain: one case, one member account
+    keys: [case_id, account_key]
+    batch: current_book
+    fixture: true
+  - name: account_person_observation
+    grain: one dated CRM observation on an account
+    keys: [account_key, evidence_date, crm_customer_id]
+    batch: current_book
+    fixture: true
+  - name: id_repair
+    grain: one repaired key
+    keys: [raw_value, method]
+    batch: current_book
+    fixture: true
+  - name: review_queue
+    grain: one unresolved decision
+    keys: [review_id]
+    batch: current_book
+    fixture: true
+  - name: unmatched
+    grain: one source person refused for linking
+    keys: [source_system, source_key]
+    batch: current_book
+    fixture: true
+  - name: contact_event
+    grain: one contact event
+    keys: [event_id]
+    batch: events
+    fixture: true
+  - name: promise_event
+    grain: one promise
+    keys: [promise_id]
+    batch: events
+    fixture: true
+  - name: note_ref
+    grain: one agent note pointer
+    keys: [note_id]
+    batch: events
+    fixture: false
+  - name: transcript_ref
+    grain: one transcript pointer
+    keys: [transcript_id]
+    batch: events
+    fixture: false
+  - name: quarantine
+    grain: one excluded source row
+    keys: [quarantine_id]
+    batch: current_book
+    fixture: false
+  - name: dq_results
+    grain: one quality rule
+    keys: [rule_id]
+    batch: publish
+    fixture: false
+  - name: account_state
+    grain: one account at one snapshot date
+    keys: [account_key, snapshot_date]
+    batch: histories
+    fixture: false
+  - name: transaction_event
+    grain: one transaction on an account
+    keys: [transaction_id]
+    batch: histories
+    fixture: false
+  - name: salary_month_state
+    grain: one deposit account, one month
+    keys: [account_key, month]
+    batch: histories
+    fixture: false
+  - name: card_statement
+    grain: one card statement
+    keys: [statement_id]
+    batch: histories
+    fixture: false
+  - name: loan_instalment_schedule
+    grain: one loan instalment
+    keys: [instalment_id]
+    batch: histories
+    fixture: false
+  - name: bureau_state
+    grain: one bureau pull for a subject
+    keys: [bank_subject_ref, pull_date]
+    batch: histories
+    fixture: false

@@ -1,0 +1,5 @@
+# Maple Bank hackathon dataset (~15+ GB). Download locally; see scripts/download_maple_data.ps1
+maple_data/.cache/
+maple_data/*.zip
+maple_data/maple_collections_release/
+maple_data/maple_collections_voice/

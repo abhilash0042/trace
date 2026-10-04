@@ -31,9 +31,8 @@ const money = (n) => {
   const num = Number(n);
   if (Number.isNaN(num)) return esc(n);
   return new Intl.NumberFormat("en-CA", {
-    style: "currency",
-    currency: "CAD",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(num);
 };
 
@@ -42,9 +41,14 @@ let selected = "";
 let filter = "All cases";
 let search = "";
 let tab = "plan";
+let queuePage = 0;
+let opening = false;
+let openToken = 0;
+const opened = new Map();
+const PAGE_SIZE = 40;
 let decision = null;
 let files = [];
-let askText = "";
+let asked = null;
 let bound = false;
 
 const statusLabel = {
@@ -94,8 +98,12 @@ export async function startLive() {
     const payload = await response.json();
     if (!payload || !payload.golden_id) return false;
     decision = payload;
+    opened.set(payload.golden_id, payload);
     selected = payload.golden_id;
     await loadWork();
+    const hash = location.hash.replace(/^#/, "");
+    if (hash === "work" || hash === "outcomes" || hash === "queue" || hash === "ask") page = hash;
+    if (hash === "customer") page = "customer";
   } catch {
     return false;
   }
@@ -144,14 +152,49 @@ async function loadWork() {
   }
 }
 
-async function openFile(id) {
-  selected = id;
+async function fetchDecision(id) {
   const response = await fetch("/api/decision?golden_id=" + encodeURIComponent(id));
   const payload = await response.json();
   if (!response.ok || payload.error) throw new Error(payload.error || "That file did not open.");
-  decision = payload;
-  selected = payload.golden_id || id;
-  await loadWork();
+  return payload;
+}
+
+async function beginOpen(id) {
+  if (!id) return;
+  const known = opened.get(id) || (decision && decision.golden_id === id ? decision : null);
+  selected = id;
+  page = "customer";
+  asked = null;
+  history.replaceState(null, "", "#customer");
+  if (known && known.title) {
+    openToken += 1;
+    opening = false;
+    decision = known;
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
+  const token = ++openToken;
+  opening = true;
+  render();
+  window.scrollTo(0, 0);
+  try {
+    const payload = await fetchDecision(id);
+    if (token !== openToken) return;
+    decision = payload;
+    opened.set(payload.golden_id || id, payload);
+    selected = payload.golden_id || id;
+  } catch (error) {
+    if (token !== openToken) return;
+    page = "queue";
+    history.replaceState(null, "", "#queue");
+    toast(error.message);
+  } finally {
+    if (token !== openToken) return;
+    opening = false;
+    render();
+    window.scrollTo(0, 0);
+  }
 }
 
 async function reload() {
@@ -159,8 +202,10 @@ async function reload() {
   const payload = await response.json();
   if (!response.ok || payload.error) throw new Error(payload.error || "The card could not be read.");
   decision = payload;
+  if (payload.golden_id) opened.set(payload.golden_id, payload);
   selected = payload.golden_id || selected;
-  await loadWork();
+  const row = files.find((item) => item.golden_id === selected);
+  if (row) row.status = payload.status || row.status;
 }
 
 async function post(path, body) {
@@ -184,23 +229,110 @@ function heading(eyebrow, title, description, right = "") {
   return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${description}</p></div>${right}</div>`;
 }
 
+function linesOf(card) {
+  if (!card) return [];
+  if (Array.isArray(card.why)) return card.why.filter(Boolean);
+  return [card.why, card.card_why, card.rules].filter(Boolean);
+}
+
+function facts(rows) {
+  return (rows || [])
+    .map(
+      (row) =>
+        `<article class="fact"><span>${esc(row.label || row.span || "")}</span><strong>${esc(row.value || row.strong || "")}</strong>${row.note || row.p ? `<p>${esc(row.note || row.p)}</p>` : ""}</article>`,
+    )
+    .join("");
+}
+
+function block(title, about, body) {
+  if (!body) return "";
+  return `<section class="block"><h3>${title}</h3><p class="about">${about}</p>${body}</section>`;
+}
+
+function plate(card) {
+  const branches = (Array.isArray(card.branches) ? card.branches : []).map((branch) => ({
+    span: branch.if || "If this happens",
+    strong: branch.title || "",
+    p: [branch.do, branch.reach, branch.you].filter(Boolean).join(" "),
+  }));
+  const why = linesOf(card)
+    .map((line) => `<p class="read">${esc(line)}</p>`)
+    .join("");
+  const pin = [card.policy, card.release_id, card.feature_set_version, card.book_date].filter(Boolean).join(" · ");
+  const lines = `<dl class="receipt">${[
+    ["Do this", card.do],
+    ["Reach them", card.reach || "No contact on this card."],
+    ["You", card.you || "No collector on this card."],
+  ]
+    .map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value || "—")}</dd></div>`)
+    .join("")}</dl>`;
+  return `<p class="sentence">${esc(card.title || "No sentence yet")}</p>${block(
+    "The next step",
+    "What to do, how to reach them, and who does it.",
+    lines,
+  )}${block(
+    "If this happens",
+    "The next card for each thing you might hear. It is not a second task.",
+    facts(branches),
+  )}${block(
+    "Why this card",
+    "The facts that chose the sentence, then the policy.",
+    why + (pin ? `<p class="read muted">${esc(pin)}</p>` : ""),
+  )}${block(
+    "This file",
+    "Amounts, promises, language, and the case, read from the published book.",
+    facts(card.situation),
+  )}${block(
+    "The desk",
+    "The collector on shift for this hour. A hold has nobody.",
+    facts(card.desk),
+  )}`;
+}
+
 function render() {
   const count = String(files.length).padStart(2, "0");
   $("#app").innerHTML = `<aside class="sidebar"><a class="brand" href="#" data-action="nav" data-page="queue"><span class="brandmark">t<span>·</span></span>trace<span class="brand-dot">®</span></a><div class="workspace-label">MAPLE BANK <span>↗</span></div><div class="nav-label">WORKSPACE</div><nav aria-label="Main navigation">${[
     ["queue", "grid", "Collection queue"],
     ["work", "users", "My work"],
     ["outcomes", "chart", "Outcome monitor"],
+    ["ask", "info", "Ask the book"],
   ]
     .map(
       ([id, i, title]) =>
         `<button class="nav-item ${page === id || (page === "customer" && id === "queue") ? "active" : ""}" data-action="nav" data-page="${id}" aria-label="${title}">${icon(i)}<span>${title}</span>${id === "queue" ? `<b>${count}</b>` : ""}</button>`,
     )
-    .join("")}</nav><div class="sidebar-bottom"><div class="sandbox-card"><span class="live-dot"></span> Published book<p>The stored card is the next step.</p><small>Accept does not place a dialer row</small></div></div></aside><div class="shell"><header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <b>${{ queue: "Collection queue", customer: "Customer workspace", work: "My work", outcomes: "Outcome monitor" }[page]}</b></div><div class="top-actions"><span class="snapshot">${icon("clock", 14)} Book date · 28 Sep 2026</span></div></header><main id="main" tabindex="-1">${page === "queue" ? queue() : page === "customer" ? workspace() : page === "work" ? work() : outcomes()}</main><footer><span><i class="live-dot"></i> Stored card • not on the dialer</span><span>TRACE / COLLECTIONS INTELLIGENCE</span></footer></div>`;
+    .join("")}</nav><div class="sidebar-bottom"><div class="sandbox-card"><span class="live-dot"></span> Published book<p>The stored card is the next step.</p><small>Accept does not place a dialer row</small></div></div></aside><div class="shell"><header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <b>${{ queue: "Collection queue", customer: "Customer workspace", work: "My work", outcomes: "Outcome monitor", ask: "Ask the book" }[page]}</b></div><div class="top-actions"><span class="snapshot">${icon("clock", 14)} Book date · 28 Sep 2026</span></div></header><main id="main" tabindex="-1">${page === "queue" ? queue() : page === "customer" ? workspace() : page === "work" ? work() : page === "ask" ? askPage() : outcomes()}</main><footer><span><i class="live-dot"></i> Stored card • not on the dialer</span><span>TRACE / COLLECTIONS INTELLIGENCE</span></footer></div>`;
+}
+
+function phrase(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return "";
+  return String(value).replaceAll("_", " ");
+}
+function languageName(value) {
+  const names = { en: "English", fr: "French", EN: "English", FR: "French" };
+  return names[value] || phrase(value);
+}
+function channelName(value) {
+  const names = { email: "email", sms: "text", phone: "phone", call: "phone" };
+  return names[String(value || "").toLowerCase()] || phrase(value);
+}
+function analysis(item) {
+  const facts = [
+    item.breaks === undefined ? "" : `${item.breaks} broken ${Number(item.breaks) === 1 ? "promise" : "promises"}`,
+    item.attempts_7d === undefined ? "" : `${item.attempts_7d} of ${item.attempt_cap ?? "—"} calls`,
+    languageName(item.language),
+    item.time_zone || "",
+    channelName(item.preferred_channel) ? `Asked for ${channelName(item.preferred_channel)}` : "",
+    phrase(item.queue) ? `${phrase(item.queue)} queue` : "",
+    phrase(item.treatment) ? `Treatment ${phrase(item.treatment)}` : "",
+    item.active_plans === undefined || item.active_plans === null ? "" : `${item.active_plans} active plans`,
+  ].filter(Boolean);
+  return `<strong class="normal">${esc(item.title || "Card not opened yet")}</strong>${facts.map((line) => `<small>${esc(line)}</small>`).join("")}`;
 }
 
 function queue() {
   const rows = files.filter((item) => {
-    const text = `${labelFor(item)} ${item.golden_id} ${item.province || ""} ${item.title || ""}`.toLowerCase();
+    const text = `${labelFor(item)} ${item.golden_id} ${item.province || ""} ${item.title || ""} ${item.language || ""} ${item.queue || ""} ${item.preferred_channel || ""}`.toLowerCase();
     const matches = text.includes(search.toLowerCase());
     if (!matches) return false;
     if (filter === "Needs review") return item.status === "composed" || item.status === "ready" || item.status === "replaced";
@@ -209,6 +341,10 @@ function queue() {
   });
   const review = files.filter((item) => item.status === "composed" || item.status === "ready" || item.status === "replaced").length;
   const holds = files.filter((item) => item.action_kind === "hold").length;
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  if (queuePage > pages - 1) queuePage = pages - 1;
+  const start = queuePage * PAGE_SIZE;
+  const shown = rows.slice(start, start + PAGE_SIZE);
   return `${heading("A CLEARER PATH FORWARD", "Make the next step count.", "Each row is a workable file. Opening it loads the stored card.", `<div class="date-card">BOOK DATE<span>28 September</span></div>`)}<section class="metrics" aria-label="Queue metrics">${[
     ["Workable files", String(files.length).padStart(2, "0"), "Quebec files inside the break and attempt rules", "grid"],
     ["Awaiting review", String(review).padStart(2, "0"), "Composed, replaced, or not opened yet", "file"],
@@ -221,68 +357,81 @@ function queue() {
     )
     .join("")}</section><section class="panel queue-panel"><div class="panel-heading"><div><h2>Your collection queue <span class="count">${files.length}</span></h2><p>Choose a file to read its card.</p></div><label class="search">${icon("search", 16)}<input id="search" placeholder="Search case or file" value="${esc(search)}" aria-label="Search cases"></label></div><div class="tabs" role="group" aria-label="Filter cases">${["All cases", "Needs review", "On hold"]
       .map((name) => button(name, "filter", filter === name ? "tab selected" : "tab", `data-filter="${name}" aria-pressed="${filter === name}"`))
-      .join("")}</div><div class="table-scroll"><table><thead><tr><th>Customer / case</th><th>Current situation</th><th>Past due</th><th>Days past due</th><th>Plan status</th><th><span class="sr-only">Open case</span></th></tr></thead><tbody>${
-        rows
+      .join("")}</div><div class="table-scroll"><table class="live-table"><thead><tr><th>Customer / case</th><th>Current situation</th><th>Past due</th><th>Days late</th><th>Plan status</th><th><span class="sr-only">Open case</span></th></tr></thead><tbody>${
+        shown
           .map((item) => {
             const name = labelFor(item);
-            return `<tr><td><button class="customer-link" data-action="open" data-id="${esc(item.golden_id)}"><span class="avatar ${toneFor(item)}">${esc(String(name).slice(0, 2))}</span><span><strong>${esc(name)}</strong><small>${esc(item.golden_id)}${item.province ? " · " + esc(item.province) : ""}</small></span></button></td><td><strong class="normal">${esc(item.title || "Not opened yet")}</strong><small>${esc(item.breaks ?? "—")} broken promises · ${esc(item.attempts_7d ?? "—")} of ${esc(item.attempt_cap ?? "—")} calls</small></td><td class="money">${money(item.past_due_cad)}<small>CAD</small></td><td><span class="dpd">${esc(item.customer_dpd ?? "—")}</span><small>days</small></td><td>${pill(textFor(item), toneFor(item))}</td><td>${button(icon("arrow"), "open", "row-arrow", `data-id="${esc(item.golden_id)}" aria-label="Open ${esc(name)}"`)}</td></tr>`;
+            return `<tr data-action="open" data-id="${esc(item.golden_id)}"><td><button class="customer-link" data-action="open" data-id="${esc(item.golden_id)}"><span class="avatar ${toneFor(item)}">${esc(String(name).slice(0, 2))}</span><span><strong>${esc(name)}</strong><small title="${esc(item.golden_id)}">${esc(item.golden_id)}${item.province ? " · " + esc(item.province) : ""}</small></span></button></td><td>${analysis(item)}</td><td class="money">${money(item.past_due_cad)} <small>CAD</small></td><td><span class="dpd">${esc(item.case_dpd ?? "—")}</span> <small>case days${item.customer_dpd === null || item.customer_dpd === undefined || item.customer_dpd === "" ? "" : " · customer " + esc(item.customer_dpd)}</small></td><td>${pill(textFor(item), toneFor(item))}</td><td>${button(icon("arrow"), "open", "row-arrow", `data-id="${esc(item.golden_id)}" aria-label="Open ${esc(name)}"`)}</td></tr>`;
           })
           .join("") || '<tr><td colspan="6" class="empty">No matching files.</td></tr>'
-      }</tbody></table></div><div class="table-footer"><span>${rows.length} of ${files.length} files</span><span>Names stay off this screen unless the book already has one.</span></div></section>`;
+      }</tbody></table></div><div class="table-footer"><span>${rows.length ? start + 1 : 0}–${Math.min(start + PAGE_SIZE, rows.length)} of ${rows.length}</span><span class="pager">${button("Previous", "page", "secondary", `data-dir="prev" ${queuePage === 0 ? "disabled" : ""}`)}${button("Next", "page", "secondary", `data-dir="next" ${queuePage >= pages - 1 ? "disabled" : ""}`)}</span></div></section>`;
+}
+
+function answerPanel(result) {
+  if (!result) return "";
+  const columns = result.columns || [];
+  const rows = result.rows || [];
+  return `<section class="panel"><div class="panel-heading"><div><h2>Answer</h2><p>${esc(result.question || "")}</p></div>${result.refused ? pill("Refused", "rose") : pill(result.sql ? "SQL ran" : result.source || "Answer", "green")}</div><p>${esc(result.answer || "")}</p>${result.sql ? `<pre class="sql">${esc(result.sql)}</pre>` : ""}${result.source ? `<p class="muted">Source: ${esc(result.source)}</p>` : ""}${columns.length ? `<p class="muted">Showing ${esc(result.shown ?? rows.length)} of ${esc(result.row_count ?? rows.length)} rows</p><div class="table-scroll"><table class="live-table"><thead><tr>${columns.map((name) => `<th>${esc(name)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${esc(cell ?? "")}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${columns.length}" class="empty">The query returned no rows.</td></tr>`}</tbody></table></div>` : ""}</section>`;
+}
+
+function askPage() {
+  return `${heading("LAYER 2", "Ask the book.", "The question runs on the published release. You get the answer, the SQL, and the rows. A question about the open card is quoted from that card.")}<section class="panel"><label class="field">Question<textarea id="ask-q" rows="3" placeholder="How many Quebec customers have a broken promise?" aria-label="Question">${esc(asked?.question || "")}</textarea></label><div class="dialog-actions">${button("Run question", "ask", "primary")}</div></section>${answerPanel(asked)}`;
+}
+
+function openingPage(item) {
+  const name = labelFor(item) || selected;
+  return `<button class="back" data-action="nav" data-page="queue">← Back to queue</button><div class="customer-heading"><span class="avatar large ${toneFor(item)}">${esc(String(name).slice(0, 2))}</span><div><div class="eyebrow">${esc(item.golden_id || selected)} / PUBLISHED BOOK</div><h1>${esc(name)}</h1><p>${esc(item.province || "")}</p></div><div class="customer-status">${pill(textFor(item), toneFor(item))}</div></div><div class="customer-stats"><div><small>Past due</small><strong>${money(item.past_due_cad)} CAD</strong></div><div><small>Days late, this case</small><strong>${esc(item.case_dpd ?? "—")}</strong></div><div><small>Broken promises</small><strong>${esc(item.breaks ?? "—")}</strong></div><div><small>Calls already made</small><strong class="text-stat">${esc(item.attempts_7d ?? "—")} of ${esc(item.attempt_cap ?? "—")}</strong></div></div><div class="case-stack"><section class="panel"><p class="sentence">Opening this file…</p><p class="about">The card is being read from the published book.</p></section></div>`;
 }
 
 function workspace() {
   const item = fileById(selected) || {};
-  const branches = Array.isArray(decision.branches) ? decision.branches : [];
-  const why = Array.isArray(decision.why) ? decision.why : [];
-  const desk = Array.isArray(decision.desk) ? decision.desk : [];
+  if (opening) return openingPage(item);
   const canAccept = decision.status === "composed" || decision.status === "replaced";
-  return `<button class="back" data-action="nav" data-page="queue">← Back to queue</button><div class="customer-heading"><span class="avatar large ${toneFor({ ...item, status: decision.status, action_kind: item.action_kind })}">${esc(String(labelFor(item) || selected).slice(0, 2))}</span><div><div class="eyebrow">${esc(decision.golden_id)} / PUBLISHED BOOK</div><h1>${esc(labelFor(item) || decision.golden_id)}</h1><p>${esc(field("Province") || item.province || "")} <span>·</span> ${esc(field("Language") || "")} <span>·</span> ${esc(field("Time zone") || "")}</p></div><div class="customer-status">${pill(textFor({ status: decision.status, action_kind: item.action_kind }), toneFor({ status: decision.status, action_kind: item.action_kind }))}</div></div><div class="customer-stats"><div><small>Past due</small><strong>${esc(field("Past due") || money(item.past_due_cad))}</strong></div><div><small>Days late, this case</small><strong>${esc(field("Days late, this case") || item.customer_dpd || "—")}</strong></div><div><small>Broken promises</small><strong>${esc(field("Broken promises") || item.breaks || "—")}</strong></div><div><small>Calls already made</small><strong class="text-stat">${esc(field("Calls already made") || "—")}</strong></div></div><div class="workspace-grid"><div class="left-column"><section class="panel situation"><div class="section-kicker">01 / THE SENTENCE</div><h2>${esc(decision.title || "")}</h2><p>${esc(decision.do || "")}</p><div class="evidence-row">${icon("info", 16)} ${esc(decision.reach || "No contact on this card.")}</div><div class="split-buttons">${button(icon("file", 16) + " View evidence", "evidence")}${button(icon("chart", 16) + " Compare patterns", "peers")}</div></section><section class="panel"><div class="panel-heading"><h2>Ask the book</h2></div><label class="field">Question<input id="ask-q" placeholder="What should I do next?" aria-label="Question"></label><div class="dialog-actions">${button("Ask", "ask", "primary")}</div>${askText ? `<p>${esc(askText)}</p>` : ""}</section></div><section class="panel decision-panel"><div class="decision-header"><div><div class="section-kicker">02 / THE STORED CARD</div><h2>One item for this file.</h2><p>The server wrote the action, the reach line, and the route.</p></div></div><div class="decision-tabs" role="group">${button("Resolution plan", "workspace-tab", tab === "plan" ? "tab selected" : "tab", 'data-tab="plan"')}${button("Decision trace", "workspace-tab", tab === "trace" ? "tab selected" : "tab", 'data-tab="trace"')}</div>${
-    tab === "trace"
-      ? `<div class="trace-view"><h3>Where the lines came from.</h3>${why.map((line) => `<div class="trace-entry"><p>${esc(line)}</p></div>`).join("")}${decision.card_why ? `<div class="trace-entry"><p>${esc(decision.card_why)}</p></div>` : ""}${decision.rules ? `<div class="trace-entry"><p>${esc(decision.rules)}</p></div>` : ""}<p class="muted">${esc(decision.policy || "")}</p>${(decision.situation || []).map((row) => `<div class="trace-entry"><span>${esc(row.label)}</span><p>${esc(row.value)}</p><small>${esc(row.note || "")}</small></div>`).join("")}</div>`
-      : `<div class="plan-body"><dl class="receipt">${[
-          ["Do this", decision.do],
-          ["Reach them", decision.reach],
-          ["You", decision.you],
-        ]
-          .map(([l, v]) => `<div><dt>${l}</dt><dd>${esc(v || "—")}</dd></div>`)
-          .join("")}</dl>${
-          branches.length
-            ? `<div class="timeline">${branches
-                .map(
-                  (branch) =>
-                    `<div class="timeline-item"><span class="timeline-dot"></span><small>If this happens</small><strong>${esc(branch.if || "")}</strong><span class="source-tag">${esc(branch.title || "")}</span></div>`,
-                )
-                .join("")}</div>`
-            : ""
-        }${desk.length ? `<div class="agent-card"><div><strong>${esc(desk[0].value || "No collector")}</strong><small>${esc(desk[0].label || "")}</small><p>${esc(desk[0].note || "")}</p></div></div>` : ""}<div class="plan-footnote">${icon("shield", 15)} A change needs a reason. An empty reason leaves this card as it is.</div><label class="field">Line<select id="override-line"><option value="reach">Reach — hour</option><option value="do">Do — hold</option></select></label><label class="field">Value<input id="override-value" placeholder="19:00 or hold" aria-label="Override value"></label><label class="field">Reason<textarea id="override-reason" rows="3" placeholder="Why this change"></textarea></label><div class="dialog-actions">${button("Apply override", "override", "secondary")}${canAccept ? button("Accept", "accept", "primary") : pill(textFor({ status: decision.status }), toneFor({ status: decision.status }))}</div></div>`
-  }</section></div>`;
+  const words = Array.isArray(decision.words) ? decision.words : [];
+  const sources = Array.isArray(decision.sources) ? decision.sources : [];
+  return `<button class="back" data-action="nav" data-page="queue">← Back to queue</button><div class="customer-heading"><span class="avatar large ${toneFor({ ...item, status: decision.status, action_kind: item.action_kind })}">${esc(String(labelFor(item) || selected).slice(0, 2))}</span><div><div class="eyebrow">${esc(decision.golden_id)} / PUBLISHED BOOK</div><h1>${esc(labelFor(item) || decision.golden_id)}</h1><p>${esc(field("Province") || item.province || "")} <span>·</span> ${esc(field("Language") || "")} <span>·</span> ${esc(field("Time zone") || "")}</p></div><div class="customer-status">${pill(textFor({ status: decision.status, action_kind: item.action_kind }), toneFor({ status: decision.status, action_kind: item.action_kind }))}</div></div><div class="customer-stats"><div><small>Past due</small><strong>${esc(field("Past due") || money(item.past_due_cad))}</strong></div><div><small>Days late, this case</small><strong>${esc(field("Days late, this case") || item.case_dpd || "—")}</strong></div><div><small>Broken promises</small><strong>${esc(field("Broken promises") || item.breaks || "—")}</strong></div><div><small>Calls already made</small><strong class="text-stat">${esc(field("Calls already made") || "—")}</strong></div></div><div class="case-stack"><section class="panel">${plate(decision)}<div class="split-buttons">${button(icon("file", 16) + " View evidence", "evidence")}${button(icon("chart", 16) + " Compare patterns", "peers")}</div></section><section class="panel"><div class="panel-heading"><div><h2>Change this card</h2><p class="about">A change needs a reason. An empty reason leaves the card as it is.</p></div></div><label class="field">Line<select id="override-line"><option value="reach">Reach — hour</option><option value="do">Do — hold</option></select></label><label class="field">Value<input id="override-value" placeholder="19:00 or hold" aria-label="Override value"></label><label class="field">Reason<textarea id="override-reason" rows="3" placeholder="Why this change"></textarea></label><div class="dialog-actions">${button("Apply override", "override", "secondary")}${canAccept ? button("Accept", "accept", "primary") : pill(textFor({ status: decision.status }), toneFor({ status: decision.status }))}</div></section><section class="panel"><div class="panel-heading"><div><h2>Ask about this file</h2><p class="about">A question about the card is quoted from the stored sentence. Any other question runs on the book and shows the SQL and the rows.</p></div></div><label class="field">Question<textarea id="ask-q" rows="2" placeholder="What should I do next?" aria-label="Question">${esc(asked?.question || "")}</textarea></label><div class="dialog-actions">${button("Run question", "ask", "primary")}${button("Open the question desk", "nav", "secondary", 'data-page="ask"')}</div></section>${answerPanel(asked)}${words.length ? `<section class="panel"><div class="panel-heading"><div><h2>What the words mean</h2><p class="about">Definitions for the words on the card. These are not extra facts about this customer.</p></div></div>${words.map((word) => `<article class="fact"><span>${esc(word.term)}</span><p>${esc(word.means)}</p></article>`).join("")}</section>` : ""}${sources.length ? `<section class="panel"><div class="panel-heading"><div><h2>Where the lines came from</h2><p class="about">The book, the features, the gate, and the route that produced this card.</p></div></div>${sources.map((line) => `<article class="fact"><p>${esc(line)}</p></article>`).join("")}</section>` : ""}</div>`;
+}
+
+
+function fullCard(item) {
+  if (decision && item.golden_id === decision.golden_id) return { ...item, ...decision, status: decision.status || item.status };
+  return item;
 }
 
 function work() {
-  const list = files.filter((item) => item.status === "accepted");
-  return `${heading("THE AGENT DESK", "The accepted card.", "Accept stored the item. It is not on the dialer.")}<section class="work-list">${
-    list.length
-      ? list
-          .map(
-            (item) =>
-              `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow">${esc(item.golden_id)}</div><h2>${esc(labelFor(item))}</h2></div>${pill("Accepted", "green")}</div><h3>${esc(item.title || "Stored card")}</h3><p>${esc(item.do || "")}</p><p>${esc(item.reach || "")}</p><p>${esc(item.you || "")}</p><div class="work-actions">${button("View context", "open", "secondary", `data-id="${esc(item.golden_id)}"`)}${button("Record interaction", "record", "primary", `data-id="${esc(item.golden_id)}"`)}</div></article>`,
-          )
-          .join("")
-      : `<div class="panel empty-state">${icon("users", 40)}<h2>Nothing accepted yet.</h2><p>Open a file and accept the card. That stores it and does not dial.</p>${button("Explore the queue " + icon("arrow", 16), "nav", "primary", 'data-page="queue"')}</div>`
+  const accepted = files.filter((item) => item.status === "accepted").map(fullCard);
+  const current = decision?.title ? fullCard(fileById(decision.golden_id) || { golden_id: decision.golden_id, status: decision.status }) : null;
+  const showCurrent = current && !accepted.some((item) => item.golden_id === current.golden_id);
+  return `${heading("THE AGENT DESK", "The card you work.", "Accept stores the item. It is not on the dialer. A logged outcome writes the next sentence.")}<section class="work-list">${
+    accepted
+      .map(
+        (item) =>
+          `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow">${esc(labelFor(item))}</div><h2>${esc(item.golden_id)}</h2></div>${pill(textFor(item), toneFor(item))}</div>${plate(item)}<div class="work-actions">${button("View context", "open", "secondary", `data-id="${esc(item.golden_id)}"`)}${button("Record interaction", "record", "primary", `data-id="${esc(item.golden_id)}"`)}</div></article>`,
+      )
+      .join("")
+  }${
+    showCurrent
+      ? `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow">${esc(field("Case") || current.golden_id)}</div><h2>The open file</h2></div>${pill(textFor(current), toneFor(current))}</div><p>This is the card on the book right now.</p>${plate(current)}<div class="work-actions">${button("View context", "open", "secondary", `data-id="${esc(current.golden_id)}"`)}${current.status === "accepted" ? "" : button("Record interaction", "record", "primary", `data-id="${esc(current.golden_id)}"`)}</div></article>`
+      : ""
+  }${
+    !accepted.length && !showCurrent
+      ? `<div class="panel empty-state">${icon("users", 40)}<h2>Nothing accepted yet.</h2><p>Open a file and accept the card. That stores it and does not dial.</p>${button("Explore the queue " + icon("arrow", 16), "nav", "primary", 'data-page="queue"')}</div>`
+      : ""
   }</section>`;
 }
 
 function outcomes() {
-  const list = files.filter((item) => item.status === "accepted" || item.status === "replaced");
-  return `${heading("CLOSE THE LEARNING LOOP", "The next sentence.", "A logged outcome replaces the card. It is not a matured payment.")}<section class="panel"><div class="table-scroll"><table><thead><tr><th>Case</th><th>Sentence</th><th>Status</th><th>Financial outcome</th><th></th></tr></thead><tbody>${
-    list
-      .map(
-        (item) =>
-          `<tr><td><strong>${esc(labelFor(item))}</strong><small>${esc(item.golden_id)}</small></td><td>${esc(item.title || "Open the file")}</td><td>${pill(textFor(item), toneFor(item))}</td><td>Pending / not yet measured</td><td>${button(icon("arrow"), "open", "row-arrow", `data-id="${esc(item.golden_id)}" aria-label="Open ${esc(labelFor(item))}"`)}</td></tr>`,
-      )
-      .join("") || '<tr><td colspan="5" class="empty">No accepted or replaced cards yet.</td></tr>'
-  }</tbody></table></div></section>`;
+  const list = files.filter((item) => item.status === "accepted" || item.status === "replaced").map(fullCard);
+  return `${heading("CLOSE THE LEARNING LOOP", "The next sentence.", "A logged outcome replaces the card. It is not a matured payment.")}${
+    list.length
+      ? `<section class="work-list">${list
+          .map(
+            (item) =>
+              `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow">${esc(labelFor(fileById(item.golden_id) || item))}</div><h2>${esc(item.golden_id)}</h2></div>${pill(textFor(item), toneFor(item))}</div>${plate(item)}<p class="muted">Pending / not yet measured. A call or a message is not a recovered balance.</p><div class="work-actions">${button("Open the file " + icon("arrow", 16), "open", "secondary", `data-id="${esc(item.golden_id)}"`)}</div></article>`,
+          )
+          .join("")}</section>`
+      : `<section class="panel"><div class="empty-state">${icon("chart", 40)}<h2>No sentence has been stored yet.</h2><p>Accept a card, or record what you heard, and the next item appears here.</p></div></section>`
+  }`;
 }
 
 function openDialog(title, body) {
@@ -336,24 +485,32 @@ function recordDialog() {
 async function onClick(e) {
   const el = e.target.closest("[data-action]");
   if (!el) return;
+  if (el.disabled) return;
   const act = el.dataset.action;
   e.preventDefault();
   try {
     if (act === "nav") {
+      openToken += 1;
+      opening = false;
       page = el.dataset.page;
+      history.replaceState(null, "", "#" + page);
       render();
       window.scrollTo(0, 0);
     }
     if (act === "open") {
-      await openFile(el.dataset.id);
-      page = "customer";
       tab = "plan";
-      render();
-      window.scrollTo(0, 0);
+      await beginOpen(el.dataset.id);
+      return;
     }
     if (act === "filter") {
       filter = el.dataset.filter;
+      queuePage = 0;
       render();
+    }
+    if (act === "page") {
+      queuePage = Math.max(0, queuePage + (el.dataset.dir === "next" ? 1 : -1));
+      render();
+      window.scrollTo(0, 0);
     }
     if (act === "workspace-tab") {
       tab = el.dataset.tab;
@@ -363,8 +520,8 @@ async function onClick(e) {
     if (act === "peers") peers();
     if (act === "close") closeDialog();
     if (act === "ask") {
-      const result = await post("/api/ask", { question: $("#ask-q")?.value || "" });
-      askText = result.answer || result.error || "";
+      const question = $("#ask-q")?.value || "";
+      asked = await post("/api/ask", { question });
       render();
     }
     if (act === "override") {
@@ -384,7 +541,11 @@ async function onClick(e) {
       render();
     }
     if (act === "record") {
-      if (decision.golden_id !== el.dataset.id) await openFile(el.dataset.id);
+      if (decision.golden_id !== el.dataset.id) {
+        const payload = await fetchDecision(el.dataset.id);
+        decision = payload;
+        selected = payload.golden_id || el.dataset.id;
+      }
       page = "work";
       recordDialog();
     }
@@ -406,6 +567,7 @@ function onInput(e) {
   if (e.target.id !== "search") return;
   const pos = e.target.selectionStart;
   search = e.target.value;
+  queuePage = 0;
   render();
   const box = $("#search");
   if (!box) return;

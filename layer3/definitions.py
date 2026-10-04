@@ -37,22 +37,29 @@ def prior_break_predicate(alias: str, as_of: str, exclude_promise_id: str | None
     )
 
 
-def feature_select(as_of: str, exclude_promise_id: str | None) -> str:
-    """One SQL statement. Publish and the single-id call both use it."""
+def feature_select(as_of: str, exclude_promise_id: str | None, *, only_golden_id: bool = False) -> str:
+    """One SQL statement. Publish and the single-id call both use it.
+
+    only_golden_id pushes the same bound id into the aggregates so opening one
+    file does not recount the whole book. The caller still binds that id.
+    """
     breaks = prior_break_predicate("p", as_of, exclude_promise_id)
     names = ", ".join(f"v.{name}" for name in VALUE_COLUMNS)
     coverage = ", ".join(f"v.{name}_coverage" for name in VALUE_COLUMNS)
+    one_promise = " AND p.golden_id = ?" if only_golden_id else ""
+    one_case = " AND golden_id = ?" if only_golden_id else ""
+    one_customer = " WHERE c.golden_id = ?" if only_golden_id else ""
     return f"""
     WITH breaks AS (
       SELECT p.golden_id, count(*) AS promise_break_count_prior
       FROM gold.promise_event p
-      WHERE {breaks}
+      WHERE {breaks}{one_promise}
       GROUP BY 1
     ),
     opens AS (
       SELECT golden_id, count(*) AS n_open_cases_from_registry
       FROM gold.case_registry
-      WHERE outcome IS NULL OR outcome = ''
+      WHERE (outcome IS NULL OR outcome = ''){one_case}
       GROUP BY 1
     ),
     v AS (
@@ -105,6 +112,7 @@ def feature_select(as_of: str, exclude_promise_id: str | None) -> str:
       FROM gold.c360_customer c
       LEFT JOIN breaks b ON b.golden_id = c.golden_id
       LEFT JOIN opens o ON o.golden_id = c.golden_id
+      {one_customer}
     )
     SELECT
       v.golden_id,
@@ -130,8 +138,8 @@ def compute_features(
         from layer2.connect import connect
 
         con = connect()
-    sql = feature_select(as_of, exclude_promise_id) + " WHERE v.golden_id = ?"
-    cursor = con.execute(sql, [golden_id])
+    sql = feature_select(as_of, exclude_promise_id, only_golden_id=True) + " WHERE v.golden_id = ?"
+    cursor = con.execute(sql, [golden_id, golden_id, golden_id, golden_id])
     row = cursor.fetchone()
     if row is None:
         if owns:

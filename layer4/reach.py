@@ -92,10 +92,40 @@ def book_rate_sql(source: str, cutoff: str) -> str:
 """.strip()
 
 
-def feature_sql(probes: str, source: str, cutoff: str | None = None) -> str:
+_prepared: set[int] = set()
+
+
+def prepare_live_tables(con) -> None:
+    """Read the call history once. Later cards filter this table instead of the file."""
+    con.execute("CREATE OR REPLACE TEMP TABLE live_calls AS " + calls_sql(calls_source()))
+    try:
+        con.execute("CREATE INDEX live_calls_cust ON live_calls(cust)")
+    except Exception:
+        pass
+    con.execute(
+        f"""
+        CREATE OR REPLACE TEMP TABLE live_book AS
+        SELECT hour, dow, sum(rpc)::DOUBLE / count(*) AS book_hour_dow_rate
+        FROM live_calls
+        WHERE day < DATE '{AS_OF}'
+        GROUP BY 1, 2
+        """
+    )
+    _prepared.add(id(con))
+
+
+def feature_sql(probes: str, source: str, cutoff: str | None = None, *, prepared: bool = False, cust: str | None = None) -> str:
     """probes must expose probe_id, cust, day DATE, hour INT, dow INT."""
+    if prepared:
+        where = ""
+        if cust:
+            where = " WHERE cust = '" + str(cust).replace("'", "''") + "'"
+        calls = f"SELECT cust, day, hour, dow, rpc FROM {source}{where}"
+    else:
+        calls = calls_sql(source)
+    book = "(SELECT hour, dow, book_hour_dow_rate FROM live_book)" if prepared else book_rate_sql(source, cutoff or AS_OF)
     return f"""
-WITH h AS ({calls_sql(source)}),
+WITH h AS ({calls}),
 p AS (SELECT * FROM {probes}),
 j AS (
   SELECT p.probe_id, p.day AS pday, p.hour AS phour, p.dow AS pdow, h.day, h.hour, h.dow, h.rpc
@@ -122,7 +152,7 @@ a AS (
     sum(rpc) FILTER (WHERE hour = phour)::DOUBLE / nullif(count(*) FILTER (WHERE hour = phour), 0) AS hour_rate_90d
   FROM j GROUP BY 1
 ),
-book AS ({book_rate_sql(source, cutoff or AS_OF)})
+book AS ({book})
 SELECT p.probe_id, p.hour, p.dow,
   coalesce(a.calls_30d, 0) AS calls_30d,
   coalesce(a.rpc_30d, 0) AS rpc_30d,
@@ -440,7 +470,11 @@ def score_hours(con, golden_id: str, as_of: str = AS_OF, source: str = "contact_
         return None
     import xgboost as xgb
 
-    frame = con.execute(feature_sql(live_probes_sql(row[0], as_of), source, as_of)).df()
+    prepared = id(con) in _prepared
+    source = "live_calls" if prepared else source
+    frame = con.execute(
+        feature_sql(live_probes_sql(row[0], as_of), source, as_of, prepared=prepared, cust=row[0] if prepared else None)
+    ).df()
     probs = booster.predict(xgb.DMatrix(frame[FEATURES]))
     out = []
     for record, prob in zip(frame.to_dict("records"), probs):

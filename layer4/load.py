@@ -11,6 +11,73 @@ from layer3.definitions import DEFINITION_VERSION, RELEASE_ID, compute_features,
 from layer4.policy import attempt_cap
 
 ROOT = Path(__file__).resolve().parents[1]
+_desk_ready: set[int] = set()
+
+
+def prepare_desk_tables(con) -> None:
+    """Keep the columns a file open looks up. The click should not re-read the raw files."""
+    data = DATA.as_posix()
+    specs = (
+        (
+            "desk_customers",
+            "customers.csv",
+            "crm_customer_id, preferred_contact_window_start, preferred_contact_window_end, vulnerability_flag, preferred_channel, primary_phone_type",
+            "",
+        ),
+        (
+            "desk_model_scores",
+            "model_scores.csv",
+            "model_name, crm_customer_id, case_id, score_band, score_date",
+            "WHERE model_name IN ('ptp_break', 'self_cure')",
+        ),
+        (
+            "desk_loans",
+            "loan_accounts.csv",
+            "loan_id, product_type, origination_date, snapshot_date, dpd",
+            "",
+        ),
+        (
+            "desk_deposits",
+            "deposit_accounts.csv",
+            "deposit_account_id, snapshot_date, product_type, payroll_delay_days, payroll_deposit_flag",
+            "",
+        ),
+        (
+            "desk_cases",
+            "collections_cases.csv",
+            "case_id, hardship_flag",
+            "",
+        ),
+        (
+            "desk_assignments",
+            "case_assignment_history.csv",
+            "case_id, agent_id, assigned_ts",
+            "",
+        ),
+        (
+            "desk_promises",
+            "promises_to_pay.csv",
+            "crm_customer_id, ptp_status, ptp_due_date",
+            "",
+        ),
+    )
+    for table, filename, columns, where in specs:
+        con.execute(
+            f"""
+            CREATE OR REPLACE TEMP TABLE {table} AS
+            SELECT {columns}
+            FROM read_csv_auto('{data}/{filename}', header=true)
+            {where}
+            """
+        )
+    _desk_ready.add(id(con))
+
+
+def _rel(con, filename: str, table: str) -> str:
+    if id(con) in _desk_ready:
+        return table
+    path = (DATA / filename).as_posix()
+    return f"read_csv_auto('{path}', header=true)"
 
 
 def load_context(con, golden_id: str, *, exclude_promise_id: str | None = None) -> dict:
@@ -36,6 +103,16 @@ def load_context(con, golden_id: str, *, exclude_promise_id: str | None = None) 
     ).fetchone()
     programs = _programs(con)
     hardship_facts = _hardship_facts(con, golden_id, features["values"])
+    hours = rpc_hours(con)
+    scores = _reach_scores(con, golden_id)
+    banks = _bank_scores(con, golden_id, features["values"].get("worst_open_case_id"))
+    window = _preferred_window(con, golden_id)
+    promise = _promise_state(con, golden_id)
+    last = _last_call(con, features["values"].get("worst_open_case_id"))
+    agents = _agents(con, features["values"].get("worst_open_case_id"))
+    certified = _needs_certification(con, golden_id)
+    outage = _call_outage(con)
+    queue = _queue(con, golden_id)
     return {
         "golden_id": golden_id,
         "as_of": AS_OF,
@@ -47,21 +124,21 @@ def load_context(con, golden_id: str, *, exclude_promise_id: str | None = None) 
         "coverage": features["coverage"],
         "programs": programs,
         "hardship_facts": hardship_facts,
-        "rpc_hours": rpc_hours(con),
-        "reach_scores": _reach_scores(con, golden_id),
-        "bank_scores": _bank_scores(con, golden_id, features["values"].get("worst_open_case_id")),
-        "preferred_window": _preferred_window(con, golden_id),
-        "promise_state": _promise_state(con, golden_id),
-        "last_call": _last_call(con, features["values"].get("worst_open_case_id")),
-        "agents": _agents(con, features["values"].get("worst_open_case_id")),
+        "rpc_hours": hours,
+        "reach_scores": scores,
+        "bank_scores": banks,
+        "preferred_window": window,
+        "promise_state": promise,
+        "last_call": last,
+        "agents": agents,
         "preferred_language": person[0] if person else None,
-        "needs_certification": _needs_certification(con, golden_id),
+        "needs_certification": certified,
         "time_zone_status": person[1] if person else "unknown",
         "national_dncl": features["values"].get("national_dncl_telemarketing_only") is True,
         "internal_do_not_call": features["values"].get("internal_do_not_call") is True,
-        "call_outage": _call_outage(con),
+        "call_outage": outage,
         "capacity_note": _capacity_note(con),
-        "queue": _queue(con, golden_id),
+        "queue": queue,
         "payment_incident": None,
         "test_cell": None,
         "contact_scheduling_enabled": False,
@@ -91,7 +168,7 @@ def _bank_scores(con, golden_id: str, case_id: str | None) -> dict:
     recorded at exactly the overdue balance are kept 98% of the time. self_cure separates
     customers who pay with no contact at all.
     """
-    path = (DATA / "model_scores.csv").as_posix()
+    source = _rel(con, "model_scores.csv", "desk_model_scores")
     row = con.execute(
         "SELECT source_key FROM gold.identity_map WHERE golden_id = ? AND source_system = 'CRM' LIMIT 1",
         [golden_id],
@@ -103,7 +180,7 @@ def _bank_scores(con, golden_id: str, case_id: str | None) -> dict:
             f"""
             SELECT score_band FROM (
                 SELECT score_band, score_date
-                FROM read_csv_auto('{path}', header=true)
+                FROM {source}
                 WHERE model_name = 'ptp_break' AND crm_customer_id = ?
             ) ORDER BY score_date DESC LIMIT 1
             """,
@@ -116,7 +193,7 @@ def _bank_scores(con, golden_id: str, case_id: str | None) -> dict:
             f"""
             SELECT score_band FROM (
                 SELECT score_band, score_date
-                FROM read_csv_auto('{path}', header=true)
+                FROM {source}
                 WHERE model_name = 'self_cure' AND case_id = ?
             ) ORDER BY score_date DESC LIMIT 1
             """,
@@ -129,12 +206,12 @@ def _bank_scores(con, golden_id: str, case_id: str | None) -> dict:
 
 def _preferred_window(con, golden_id: str) -> dict | None:
     """The hours the customer asked to be contacted. Two thirds of customers have one."""
-    path = (DATA / "customers.csv").as_posix()
+    source = _rel(con, "customers.csv", "desk_customers")
     row = con.execute(
         f"""
         SELECT c.preferred_contact_window_start, c.preferred_contact_window_end
         FROM gold.identity_map m
-        JOIN read_csv_auto('{path}', header=true) c ON c.crm_customer_id = m.source_key
+        JOIN {source} c ON c.crm_customer_id = m.source_key
         WHERE m.golden_id = ? AND m.source_system = 'CRM'
         LIMIT 1
         """,
@@ -147,12 +224,12 @@ def _preferred_window(con, golden_id: str) -> dict | None:
 
 def _promise_state(con, golden_id: str) -> dict:
     """What is open today. A due date still ahead is a reminder; a broken promise is a call."""
-    path = (DATA / "promises_to_pay.csv").as_posix()
+    source = _rel(con, "promises_to_pay.csv", "desk_promises")
     row = con.execute(
         f"""
         SELECT count(*) AS open_ahead, min(try_cast(p.ptp_due_date AS DATE)) AS next_due
         FROM gold.identity_map m
-        JOIN read_csv_auto('{path}', header=true) p ON p.crm_customer_id = m.source_key
+        JOIN {source} p ON p.crm_customer_id = m.source_key
         WHERE m.golden_id = ? AND m.source_system = 'CRM'
           AND p.ptp_status = 'open' AND try_cast(p.ptp_due_date AS DATE) >= DATE '{AS_OF}'
         """,
@@ -177,9 +254,17 @@ def _reach_scores(con, golden_id: str) -> list[dict] | None:
     return score_hours(con, golden_id)
 
 
+_rpc_cache: dict[int, list[dict]] = {}
+
+
 def rpc_hours(con) -> list[dict]:
+    cached = _rpc_cache.get(id(con))
+    if cached is not None:
+        return cached
     rows = con.execute(RPC_SQL).fetchall()
-    return [{"hour": int(hour), "rate": float(rate), "attempts": int(n)} for hour, rate, n in rows]
+    cached = [{"hour": int(hour), "rate": float(rate), "attempts": int(n)} for hour, rate, n in rows]
+    _rpc_cache[id(con)] = cached
+    return cached
 
 
 def _programs(con) -> list[dict]:
@@ -232,6 +317,18 @@ def _agents(con, case_id: str | None) -> list[dict]:
 def _continuity(con, case_id: str | None) -> str | None:
     if not case_id:
         return None
+    if id(con) in _desk_ready:
+        found = con.execute(
+            """
+            SELECT agent_id
+            FROM desk_assignments
+            WHERE case_id = ?
+            ORDER BY assigned_ts DESC
+            LIMIT 1
+            """,
+            [case_id],
+        ).fetchone()
+        return found[0] if found else None
     path = (DATA / "case_assignment_history.csv").as_posix()
     columns = [row[0] for row in con.execute(f"DESCRIBE SELECT * FROM read_csv_auto('{path}', header=true)").fetchall()]
     if "agent_id" not in columns or "case_id" not in columns:
@@ -252,12 +349,12 @@ def _continuity(con, case_id: str | None) -> str | None:
 
 def _needs_certification(con, golden_id: str) -> bool:
     """The boolean only. The type column is not read."""
-    path = (DATA / "customers.csv").as_posix()
+    source = _rel(con, "customers.csv", "desk_customers")
     row = con.execute(
         f"""
         SELECT c.vulnerability_flag
         FROM gold.identity_map m
-        JOIN read_csv_auto('{path}', header=true) c
+        JOIN {source} c
           ON c.crm_customer_id = m.source_key
         WHERE m.golden_id = ? AND m.source_system = 'CRM'
         LIMIT 1
@@ -285,14 +382,14 @@ def _hardship_facts(con, golden_id: str, features: dict) -> dict:
 
 
 def _loan(con, golden_id: str) -> dict | None:
-    path = (DATA / "loan_accounts.csv").as_posix()
+    source = _rel(con, "loan_accounts.csv", "desk_loans")
     row = con.execute(
         f"""
         SELECT a.account_key, l.product_type,
                date_diff('month', l.origination_date, DATE '2026-09-28') AS months_on_book
         FROM gold.person_account_role r
         JOIN gold.account_registry a ON a.account_key = r.account_key
-        JOIN read_csv_auto('{path}', header=true) l
+        JOIN {source} l
           ON l.loan_id = a.account_key
          AND l.snapshot_date = DATE '2026-09-28'
         WHERE r.golden_id = ?
@@ -356,11 +453,11 @@ def _broken_90d(con, golden_id: str) -> bool:
 def _hardship_level(con, case_id: str | None) -> str | None:
     if not case_id:
         return None
-    path = (DATA / "collections_cases.csv").as_posix()
+    source = _rel(con, "collections_cases.csv", "desk_cases")
     row = con.execute(
         f"""
         SELECT hardship_flag
-        FROM read_csv_auto('{path}', header=true)
+        FROM {source}
         WHERE case_id = ?
         LIMIT 1
         """,
@@ -450,13 +547,27 @@ def workable_files_sql() -> str:
     """Every live file, in the same order, without the one-row limit."""
     pred = prior_break_predicate("p", AS_OF)
     province = province_expr("c.province_code")
+    customers = (DATA / "customers.csv").as_posix()
     return f"""
 SELECT c.golden_id,
        c.worst_open_case_id AS case_id,
        {province} AS province,
        c.past_due_cad,
        c.max_dpd_primary_open AS customer_dpd,
+       k.dpd AS case_dpd,
        coalesce(c.attempts_7d, 0) AS attempts_7d,
+       c.preferred_language AS language,
+       c.time_zone,
+       c.n_active_plans AS active_plans,
+       c.representative_case_queue AS queue,
+       k.treatment,
+       (
+         SELECT any_value(cust.preferred_channel)
+         FROM gold.identity_map m
+         JOIN read_csv_auto('{customers}', header=true) cust
+           ON cust.crm_customer_id = m.source_key
+         WHERE m.golden_id = c.golden_id AND m.source_system = 'CRM'
+       ) AS preferred_channel,
        (
          SELECT count(*)
          FROM gold.promise_event p
@@ -464,6 +575,11 @@ SELECT c.golden_id,
            AND {pred}
        ) AS breaks
 FROM gold.c360_customer c
+LEFT JOIN (
+  SELECT case_id, any_value(dpd) AS dpd, any_value(treatment) AS treatment
+  FROM gold.case_registry
+  GROUP BY 1
+) k ON k.case_id = c.worst_open_case_id
 WHERE {_workable_where()}
 ORDER BY c.golden_id
 """.strip()
@@ -484,7 +600,14 @@ def list_workable_files(con) -> list[dict]:
         "province",
         "past_due_cad",
         "customer_dpd",
+        "case_dpd",
         "attempts_7d",
+        "language",
+        "time_zone",
+        "active_plans",
+        "queue",
+        "treatment",
+        "preferred_channel",
         "breaks",
     )
     cap = int(attempt_cap())
@@ -498,6 +621,23 @@ def list_workable_files(con) -> list[dict]:
 
 def _late_payroll(con, golden_id: str) -> bool:
     """Payroll more than 7 days late on the chequing snapshot. A missing note is not required."""
+    if id(con) in _desk_ready:
+        row = con.execute(
+            """
+            SELECT max(try_cast(d.payroll_delay_days AS INTEGER))
+            FROM gold.person_account_role r
+            JOIN desk_deposits d
+              ON cast(d.deposit_account_id AS VARCHAR) = cast(r.account_key AS VARCHAR)
+            WHERE r.golden_id = ?
+              AND try_cast(d.snapshot_date AS DATE) = DATE '2026-09-28'
+              AND lower(cast(d.product_type AS VARCHAR)) = 'chequing'
+              AND lower(cast(d.payroll_deposit_flag AS VARCHAR)) IN ('true', 't', '1')
+              AND r.valid_to IS NULL
+            """,
+            [golden_id],
+        ).fetchone()
+        days = row[0] if row else None
+        return days is not None and int(days) > 7
     path = (DATA / "deposit_accounts.csv").as_posix()
     columns = [row[0] for row in con.execute(f"DESCRIBE SELECT * FROM read_csv_auto('{path}', header=true)").fetchall()]
     if not {"payroll_delay_days", "payroll_deposit_flag", "snapshot_date", "product_type"} <= set(columns):

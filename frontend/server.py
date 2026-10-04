@@ -20,7 +20,8 @@ from layer2.connect import AS_OF, DATA, connect
 from layer4.accept import DecisionStore
 from layer4.card import assemble, override, plate_fields, preview_outcome
 from layer4.eligibility import current_version, evaluate
-from layer4.load import list_workable_files, load_context, select_workable_golden_id
+from layer4.load import _rel, list_workable_files, load_context, prepare_desk_tables, rpc_hours, select_workable_golden_id
+from layer4.reach import prepare_live_tables
 from layer4.policy import attempt_cap
 from layer4.quote import answer_from_card
 
@@ -31,6 +32,7 @@ PORT = 8770
 _LOCK = threading.Lock()
 _CON = None
 _DECISION = None
+_OPENED: dict[str, dict] = {}
 _CTX = None
 _CARD = None
 _STORE = None
@@ -42,9 +44,23 @@ def _plain(value):
     return str(value)
 
 
-def ask(question: str) -> dict:
+def _card_for_quote() -> dict | None:
+    """Layer 2 quotes the sentence on the screen, which is the stored item."""
+    gid = None
     if _CARD is not None:
-        quoted = answer_from_card(question, _CARD)
+        gid = (_CARD.get("stored") or {}).get("golden_id")
+    gid = gid or (_DECISION or {}).get("golden_id")
+    stored = _STORE.current(gid) if _STORE is not None and gid else None
+    title = ((stored or {}).get("visible") or {}).get("title")
+    if title:
+        return {"title": title}
+    return _CARD
+
+
+def ask(question: str) -> dict:
+    card = _card_for_quote()
+    if card is not None:
+        quoted = answer_from_card(question, card)
         if quoted is not None:
             return {
                 "question": question,
@@ -80,7 +96,7 @@ def _select_golden_id(con) -> str:
 
 
 def _file_row(con, golden_id: str) -> dict:
-    customers = (DATA / "customers.csv").as_posix()
+    customers = _rel(con, "customers.csv", "desk_customers")
     row = con.execute(
         f"""
         SELECT c.preferred_language, c.time_zone, c.time_zone_status, c.province_code,
@@ -92,7 +108,7 @@ def _file_row(con, golden_id: str) -> dict:
         JOIN gold.case_registry k ON k.case_id = c.worst_open_case_id
         JOIN gold.identity_map m
           ON m.golden_id = c.golden_id AND m.source_system = 'CRM'
-        JOIN read_csv_auto('{customers}', header=true) cust
+        JOIN {customers} cust
           ON cust.crm_customer_id = m.source_key
         WHERE c.golden_id = ?
         LIMIT 1
@@ -155,6 +171,8 @@ def _publish(ctx: dict, card: dict, payload: dict, *, status: str | None = None)
         payload = dict(payload)
         payload["status"] = written
     _DECISION = payload
+    if gid:
+        _OPENED[gid] = payload
     return payload
 
 
@@ -206,6 +224,10 @@ def work_list() -> dict:
         item["do"] = visible.get("do") or ""
         item["reach"] = visible.get("reach") or ""
         item["you"] = visible.get("you") or ""
+        item["branches"] = visible.get("branches") or []
+        item["why"] = visible.get("why") or ""
+        item["rules"] = visible.get("rules") or ""
+        item["policy"] = visible.get("policy") or ""
         item["attempt_cap"] = int(attempt_cap())
         files.append(item)
     return {"as_of": AS_OF, "files": files}
@@ -214,6 +236,11 @@ def work_list() -> dict:
 def open_decision(golden_id: str) -> dict:
     if not re.fullmatch(r"[A-Za-z0-9_-]+", golden_id or ""):
         return {"error": "That file id is not usable."}
+    if _DECISION and _DECISION.get("golden_id") == golden_id:
+        return decision_payload()
+    cached = _OPENED.get(golden_id)
+    if cached is not None:
+        return cached
     ctx = load_context(_CON, golden_id)
     existing = _STORE.current(golden_id) if _STORE is not None else None
     if existing is not None:
@@ -256,6 +283,9 @@ def _brief(golden_id, ctx, card, file_row, agent) -> dict:
         "branches": visible["branches"],
         "desk": _desk(agent, file_row, spoken, book),
         "hour": hour,
+        "release_id": card["stored"].get("release_id"),
+        "feature_set_version": card["stored"].get("feature_set_version"),
+        "identity_rule_version": card["stored"].get("identity_rule_version"),
         "words": _words(),
         "sources": [
             "Amounts, language, province, attempts, and the case id are read from gold.c360_customer.",
@@ -623,6 +653,7 @@ class Desk(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
 
@@ -630,6 +661,9 @@ class Desk(BaseHTTPRequestHandler):
 def main():
     global _CON, _DECISION, _STORE
     _CON = connect()
+    prepare_live_tables(_CON)
+    prepare_desk_tables(_CON)
+    rpc_hours(_CON)
     _STORE = DecisionStore(ROOT / "out" / "features" / "feature_set_v1" / "store")
     _DECISION = _build_decision()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Desk)

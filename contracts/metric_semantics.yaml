@@ -1,0 +1,20 @@
+# Metric meanings the current customer row must keep. Versioned with the plan.
+version: layer1-v4.0
+as_of_date: "2026-09-28"
+open_book: empty outcome. case_status = open is a different count
+dpd_unknown: null. Never stored or summed as zero
+currencies: CAD and USD stay in separate columns
+case_overdue: case-level. Never added to account past due
+overdraft_drawn: its own columns. Never added to past due
+national_dncl: telemarketing only. Not a collections cease
+contact_scheduling_enabled: false
+historical_features_enabled: false
+attempts_7d: "[2026-09-22, 2026-09-29)"
+attempts_30d: "[2026-08-30, 2026-09-29)"
+promise_resolved_window: "[2025-09-29, 2026-09-29)"
+promise_window_basis: resolution date when present
+system_events: not attempts
+control_totals_full_population:
+  card_balances_cad: "726875516.93"
+  open_case_overdue_cad: "78527247.88"
+  open_case_exposure_cad: "1557348266.71"

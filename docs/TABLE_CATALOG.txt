@@ -1,0 +1,402 @@
+MAPLE BANK TABLE CATALOG
+What each table contains
+Snapshot date: 28 September 2026
+Column-by-column detail stays in DATA_SCHEMA.md
+
+
+HOW TO READ THIS
+One row means what a single line in that file represents.
+These files do not share one customer number. CRM, cards, loans,
+deposits, and collections each use their own key.
+
+
+CORE
+The current book: who the person is, what they owe, and the case.
+
+
+customers
+  Rows:        1,020,000
+  File:        data/customers.csv
+  One row:     one CRM record. One person can have two records.
+  Contains:    The bank's customer profile as CRM stores it. Name, date of
+               birth, phones, email, address, province, segment, income,
+               which products they hold, and consent flags (call, SMS,
+               email, do-not-call, cease contact). Also the salted
+               national-ID hash and an incomplete duplicate pointer
+               (duplicate_of_crm_id).
+  Key:         crm_customer_id
+  Watch out:   1,020,000 records for about 1,000,000 people. The ids
+               themselves are unique. Duplicates show up as two records
+               sharing one national-ID hash, not as a repeated id.
+
+
+card_accounts
+  Rows:        660,000
+  File:        data/card_accounts.csv
+  One row:     one credit card on the snapshot date.
+  Contains:    Credit limit, balance, how much of the limit is used,
+               days past due, delinquency bucket, status (active, blocked,
+               closed, charged off), and the cardholder's name, birth date,
+               phone, and postal code as the card system typed them.
+  Key:         src_customer_ref is the card system's customer number.
+               It is not the CRM id. About 550,000 card customers hold
+               these 660,000 cards.
+
+
+loan_accounts
+  Rows:        404,500
+  File:        data/loan_accounts.csv
+  One row:     one loan or line of credit on the snapshot date.
+  Contains:    Personal loans, auto loans, mortgages, and lines of credit.
+               Balance, rate, term, payment schedule fields, days past due,
+               and the borrower name, birth date, phone, and postal code
+               as lending typed them. co_borrower_ref is a second person
+               on the loan, not a duplicate of the borrower.
+  Key:         src_customer_ref is the borrower number, not the CRM id.
+               About 340,000 borrowers hold these 404,500 facilities.
+
+
+deposit_accounts
+  Rows:        780,000
+  File:        data/deposit_accounts.csv
+  One row:     one deposit account on the snapshot date.
+  Contains:    Chequing, savings, TFSA, and USD accounts. Balance,
+               overdraft limit and overdraft days past due, and whether
+               salary is credited here. Holder name, birth date, phone,
+               and postal code as core banking typed them.
+               joint_holder_ref is the other holder, a different person.
+  Key:         src_customer_ref is the 10-digit CIF. Leading zeros matter.
+               About 644,202 CIFs hold these 780,000 accounts.
+
+
+collections_cases
+  Rows:        367,229
+  File:        data/collections_cases.csv
+  One row:     one collections case, in its current state.
+  Contains:    The work item for someone who fell behind. Product, bucket,
+               queue, current treatment, assigned agent, promise link,
+               hardship flag, and outcome. An empty outcome means the case
+               is still open for the benchmark (about 96,000). That is a
+               wider set than case_status = open.
+  Key:         coll_customer_ref was copied from the CRM id when the case
+               opened. Most match CRM. About 10,361 do not.
+
+
+contact_history
+  Rows:        2,688,337
+  File:        data/contact_history.csv
+  One row:     one contact event.
+  Contains:    Each attempt or system event: channel, direction, time,
+               outcome, agent, and links to the note, transcript, promise,
+               and case. Channels include call, SMS, email, letter, push,
+               chat, and IVR.
+  Key:         crm_customer_id, plus case_id.
+  Watch out:   About 483,975 rows are system events (channel = system,
+               direction = internal), such as a promise breaking. Those
+               are not dials. From 26 September 2026 the channel column
+               was renamed channel_v2 on new rows. Read both.
+
+
+promises_to_pay
+  Rows:        238,815
+  File:        data/promises_to_pay.csv
+  One row:     one promise a customer made to pay.
+  Contains:    Amount promised, due date, amount paid, status (kept,
+               broken, partial, open, cancelled), the channel it was taken
+               on, and the agent if a person took it. Self-serve promises
+               have no agent.
+  Key:         crm_customer_id and case_id.
+
+
+UNSTRUCTURED
+Words and recordings. The text is not a balance.
+
+
+agent_notes
+  Rows:        760,594
+  File:        data/agent_notes.csv
+  One row:     one note an agent wrote.
+  Contains:    Short free text after a contact: call notes, hardship
+               assessments, disputes, skip-trace notes, supervisor notes.
+               English and French. The public label file scores 500 of
+               them. About 23,704 notes have no text.
+  Key:         crm_customer_id, case_id, contact_id.
+
+
+call_transcripts
+  Rows:        25,000
+  File:        data/call_transcripts.csv
+               plus files/transcripts/YYYY/MM/<id>.json
+  One row:     one call, in the CSV.
+  Contains:    Call-level facts: start, end, duration, language, who
+               spoke, and file_path. The actual sentences are in the JSON
+               file, one turn after another (speaker, text, timing).
+               English and French. Only 2,000 of these calls have a
+               recording.
+  Key:         transcript_id, linked to contact_id and crm_customer_id.
+
+
+voice_samples
+  Rows:        2,000
+  File:        data/voice_samples.csv
+               WAV files ship in the separate voice zip.
+  One row:     one synthetic recording.
+  Contains:    Audio metadata for a text-to-speech call (sample rate,
+               duration, link to the transcript). The WAV itself is
+               optional and is not required to read the transcript text.
+  Key:         voice_sample_id.
+
+
+EXTERNAL
+What a credit bureau file looks like. Still synthetic.
+
+
+external
+  Rows:        1,000,000
+  File:        data/external.csv
+  One row:     the latest bureau pull for one subject.
+  Contains:    Score, trades, inquiries, public records, and the identity
+               details the bureau file reports. Hit, thin file, or no-hit.
+  Key:         bank_subject_ref, the 10-digit CIF used with the bureau.
+               It matches a deposit CIF when both exist. Many bureau rows
+               have no deposit account, and many deposits have no bureau row.
+  Watch out:   An August 2026 feed incident shifted columns for a slice
+               of this file. Do not trust every score from that load
+               without a check.
+
+
+HISTORY
+Older rows through time. These are Parquet, split by year.
+
+
+loan_instalments
+  Rows:        14,832,472
+  File:        data/loan_instalments/
+  One row:     one scheduled instalment on one loan.
+  Contains:    What was due, what was paid, and whether it was late.
+               The due-date span runs from 2013 into October 2026.
+
+
+transactions
+  Rows:        12,401,924
+  File:        data/transactions/
+  One row:     one posted deposit transaction.
+  Contains:    Movements on deposit accounts: amount, type, date, and
+               whether it was tagged as payroll. This is a sample of
+               accounts (about 106,914), not every customer's full wallet.
+               The dictionary text says "last 13 months." The dates in the
+               file run from 2016 through the snapshot. Return and reversal
+               columns are empty on every row.
+  Key:         the deposit account, not a CRM id.
+
+
+card_statements
+  Rows:        7,531,283
+  File:        data/card_statements/
+  One row:     one statement cycle on one card.
+  Contains:    Statement balance, minimum due, payment, and days late.
+               The dictionary text says "last 24 cycles." The dates in the
+               file also run back to 2016.
+
+
+account_monthly_snapshot
+  Rows:        12,569,692
+  File:        data/account_monthly_snapshot/
+  One row:     one account at one month-end.
+  Contains:    Balance, limit, days past due, and bucket over time, for
+               cards, loans, and deposits together. This is the history
+               behind the current account files.
+  Key:         The file carries a crm_customer_id, but a large share of
+               those ids are not in the CRM table. Do not drop those rows
+               quietly.
+  Watch out:   The month-end date is text in four formats (ISO, day/month,
+               month/day, and YYYYMMDD). A text sort is not date order.
+               Days past due is empty on about 8% of rows. Empty is not
+               the same as current. The stored bucket disagrees with the
+               day count on about 4% of rows.
+
+
+bureau_history
+  Rows:        4,679,562
+  File:        data/bureau_history/
+  One row:     one bureau score pull for one CIF.
+  Contains:    The score trail, pulled about every April and October,
+               from late 2023 through April 2026. The score is missing on
+               about 5% of pulls.
+  Key:         bank_subject_ref (CIF).
+
+
+salary_credit_history
+  Rows:        6,000,000
+  File:        data/salary_credit_history/
+  One row:     one deposit account for one month.
+  Contains:    Whether income landed in that account that month, and when
+               in the month the credits arrived. Includes payroll and other
+               credits. A gap month is a missing credit, not proof of zero
+               household income. Covers 500,000 accounts from 2016 through
+               August 2026.
+
+
+DECISIONING
+Scores and offers the bank already computed. They are inputs, not our model.
+
+
+model_scores
+  Rows:        1,718,841
+  File:        data/model_scores.csv
+  One row:     one score from one existing model on one date.
+  Contains:    The incumbent models: cure, roll-forward, hardship
+               propensity, contactability, collections risk, promise-break,
+               best time to call, channel propensity, and a small
+               expected-recovery set. Each row has a score date and a
+               model version. Useful as a baseline to beat.
+  Key:         usually crm_customer_id, sometimes a case or a promise.
+
+
+offers
+  Rows:        40,767
+  File:        data/offers.csv
+  One row:     one offer made to a customer.
+  Contains:    The hardship or treatment offer, which program it used,
+               whether the customer accepted, declined, ignored, or is
+               still considering, and the plan status if they accepted.
+               About half of offers were accepted.
+  Key:         case_id, and the program id.
+
+
+SEMANTIC
+The certified language for questions. Use these instead of inventing a formula.
+
+
+metric_definitions
+  Rows:        15
+  File:        data/metric_definitions.csv
+  One row:     one business metric.
+  Contains:    The official name, formula, grain, filters, source tables,
+               and phrases a person might type. Promise-kept rate, roll
+               rate, cost per contact, and the others live here. The
+               formula already says what to exclude (open promises, system
+               events, and so on).
+
+
+benchmark_questions
+  Rows:        35
+  File:        data/benchmark_questions.csv
+  One row:     one question the demo must answer.
+  Contains:    The question text, the split (dev or test), and whether it
+               should be refused. Dev answers are in the labels folder.
+               Test answers are hidden. More questions arrive at 19:00 IST
+               on 4 October 2026.
+
+
+POLICY
+Rules the agent and the model have to follow. Version matters.
+
+
+reference_documents
+  Rows:        19
+  File:        data/reference_documents.csv
+               Text files live under files/docs/.
+  One row:     one policy, procedure, script, FAQ, incident note, or contract.
+  Contains:    Path, version, language, and which document replaced which.
+               Older files are still in the folder and disagree with the
+               current policy on purpose. The current version is the one
+               that scores. Examples: call-attempt cap, hardship terms,
+               the September dialer outage, and the 14 September fee incident.
+
+
+hardship_programs
+  Rows:        18
+  File:        data/hardship_programs.csv
+  One row:     one version of one program.
+  Contains:    Eligibility, payment reduction, term extension, and rate
+               changes. Nine programs, two versions. The 2025 version ended
+               28 February 2026. The 2026 version starts 1 March 2026.
+               After that date the reduced-payment plan is 3 months at 50%
+               of the regular payment. An older FAQ still describes a
+               different length.
+
+
+qa_checklist
+  Rows:        10
+  File:        data/qa_checklist.csv
+  One row:     one call-quality check.
+  Contains:    What a compliant call must do, the weight, and which items
+               are critical (identity before mentioning the debt, no
+               threats, hardship offered before asking for payment, and
+               others). The public transcript labels score calls against
+               this list.
+
+
+OPERATIONS
+Who worked the book, and what broke.
+
+
+agents
+  Rows:        1,000
+  File:        data/agents.csv
+  One row:     one collections agent.
+  Contains:    Site, team, skills, languages, and tenure. Sites include
+               Toronto, Montreal, Windsor, Calgary, Halifax, and a vendor.
+               Fully filled in. No empty columns.
+
+
+case_assignment_history
+  Rows:        423,830
+  File:        data/case_assignment_history.csv
+  One row:     one period when an agent or a queue held a case.
+  Contains:    Who had the case, when, why it was assigned, and whether
+               the assignment was random or rule-based. Random assignment
+               is the fair comparison for champion versus challenger tests.
+
+
+agent_shifts
+  Rows:        15,317
+  File:        data/agent_shifts.csv
+  One row:     one agent on one day.
+  Contains:    The shift calendar and minutes worked. Only 14 September
+               2026 through 11 October 2026. An empty absence reason means
+               the person worked.
+
+
+channel_capacity
+  Rows:        287
+  File:        data/channel_capacity.csv
+  One row:     one date, one channel, one time band.
+  Contains:    How much capacity that channel had, how much was used, and
+               the cost. This is the table for cost per contact and for
+               the dialer-capacity drop on 23-24 September 2026.
+
+
+ops_events
+  Rows:        6
+  File:        data/ops_events.csv
+  One row:     one incident or release the operations team recorded.
+  Contains:    What broke, the time window, and which tables were affected.
+               Known items include the dialer outage, the app outage that
+               caused wrong late fees, and a bureau file problem. Some data
+               issues are not listed here. Finding those is part of the work.
+
+
+REFERENCE
+Lookups. Small on purpose.
+
+
+geo_reference
+  Rows:        656
+  File:        data/geo_reference.csv
+  One row:     one forward sortation area (the first three characters of a
+               Canadian postal code).
+  Contains:    Province, city, region, and time zone for that postal area.
+               Useful for calling hours. Do not use postal area as a reason
+               to deny hardship or to rank people. That is a fairness trap.
+
+
+code_lookups
+  Rows:        113
+  File:        data/code_lookups.csv
+  One row:     one code in one list.
+  Contains:    The allowed values and their meanings: outcomes, reasons,
+               channels, and similar. Some descriptions exist in French.
+               Use this when a raw code needs a label, and keep the literal
+               value NA when it means "no answer."

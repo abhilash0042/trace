@@ -1,8 +1,7 @@
-"""Two desks on the published book: ask a question, or open the next step.
+"""The collections desk. The page is the new shell; the card is the stored decision.
 
-Ask runs Layer 2 and returns the SQL it executed. The next step reads one
-open file from the published tables and writes the collector brief from
-those columns.
+Ask runs Layer 2 and may quote the stored card. The queue and the case read
+the published book. Accept, override, and outcome write the stored item.
 """
 
 from __future__ import annotations
@@ -14,18 +13,19 @@ from datetime import date, timedelta
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from layer2.answer import answer_question
 from layer2.connect import AS_OF, DATA, connect
 from layer4.accept import DecisionStore
 from layer4.card import assemble, override, plate_fields, preview_outcome
 from layer4.eligibility import current_version, evaluate
-from layer4.load import load_context, select_workable_golden_id
+from layer4.load import list_workable_files, load_context, select_workable_golden_id
+from layer4.policy import attempt_cap
 from layer4.quote import answer_from_card
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES = Path(__file__).resolve().parent / "templates"
+FRONTEND = Path(__file__).resolve().parent
 PORT = 8770
 
 _LOCK = threading.Lock()
@@ -124,10 +124,6 @@ def _agent_name(con, agent_id: str) -> str:
     return "" if row is None or row[0] is None else str(row[0])
 
 
-def decision_payload() -> dict:
-    return _DECISION
-
-
 def _build_decision() -> dict:
     golden_id = _select_golden_id(_CON)
     ctx = load_context(_CON, golden_id)
@@ -143,14 +139,97 @@ def _build_decision() -> dict:
     return _publish(ctx, card, _brief(golden_id, ctx, card, file_row, agent))
 
 
-def _publish(ctx: dict, card: dict, payload: dict) -> dict:
+def _publish(ctx: dict, card: dict, payload: dict, *, status: str | None = None) -> dict:
+    """Opening a file keeps a stored item. A new status writes that file only."""
     global _CTX, _CARD, _DECISION
     _CTX = ctx
     _CARD = card
+    gid = (card.get("stored") or {}).get("golden_id") or payload.get("golden_id")
+    existing = _STORE.current(gid) if _STORE is not None and gid else None
+    if status is None and existing is not None:
+        payload = _apply_stored(payload, existing)
+    else:
+        written = status or "composed"
+        if _STORE is not None:
+            _STORE.remember(card, written)
+        payload = dict(payload)
+        payload["status"] = written
     _DECISION = payload
-    if _STORE is not None:
-        _STORE.remember(card, "composed")
     return payload
+
+
+def _apply_stored(payload: dict, stored: dict) -> dict:
+    visible = stored.get("visible") or {}
+    merged = dict(payload)
+    merged["status"] = stored.get("status") or "composed"
+    for key in ("title", "do", "reach", "you", "branches", "rules", "policy"):
+        if key in visible:
+            merged[key] = visible[key]
+    merged["headline"] = merged.get("title")
+    merged["action"] = merged.get("do")
+    if isinstance(visible.get("why"), str):
+        merged["card_why"] = visible["why"]
+    return merged
+
+
+def decision_payload() -> dict:
+    if not _DECISION:
+        return {"error": "No card is composed."}
+    payload = dict(_DECISION)
+    gid = payload.get("golden_id")
+    stored = _STORE.current(gid) if _STORE is not None and gid else None
+    if stored:
+        payload = _apply_stored(payload, stored)
+    elif "status" not in payload:
+        payload["status"] = "composed"
+    return payload
+
+
+def work_list() -> dict:
+    rows = list_workable_files(_CON)
+    stored = _STORE.items() if _STORE is not None else {}
+    current_id = (_DECISION or {}).get("golden_id")
+    files = []
+    for row in rows:
+        item = {key: _plain(value) for key, value in row.items()}
+        gid = item.get("golden_id")
+        record = stored.get(gid) or {}
+        visible = record.get("visible") or {}
+        if record:
+            item["status"] = record.get("status") or "composed"
+        elif gid == current_id:
+            item["status"] = "composed"
+        else:
+            item["status"] = "ready"
+        item["action_kind"] = (record.get("stored") or {}).get("action_kind")
+        item["title"] = visible.get("title") or ""
+        item["do"] = visible.get("do") or ""
+        item["reach"] = visible.get("reach") or ""
+        item["you"] = visible.get("you") or ""
+        item["attempt_cap"] = int(attempt_cap())
+        files.append(item)
+    return {"as_of": AS_OF, "files": files}
+
+
+def open_decision(golden_id: str) -> dict:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", golden_id or ""):
+        return {"error": "That file id is not usable."}
+    ctx = load_context(_CON, golden_id)
+    existing = _STORE.current(golden_id) if _STORE is not None else None
+    if existing is not None:
+        hour = (existing.get("stored") or {}).get("hour")
+        if hour is not None:
+            ctx["forced_hour"] = int(hour)
+    card = assemble(ctx)
+    file_row = _file_row(_CON, golden_id)
+    agent = None
+    collector = card["stored"].get("collector_id")
+    if collector:
+        agent = next((item for item in ctx["agents"] if item["agent_id"] == collector), None)
+        if agent is not None:
+            agent = dict(agent)
+            agent["name"] = _agent_name(_CON, collector)
+    return _publish(ctx, card, _brief(golden_id, ctx, card, file_row, agent))
 
 
 def _brief(golden_id, ctx, card, file_row, agent) -> dict:
@@ -399,8 +478,7 @@ def override_decision(body: dict) -> dict:
     updated = override(_CARD, _CTX, line, value, reason)
     if updated is _CARD:
         return {"changed": False, "message": "A reason is required. The card did not change.", "title": _CARD["title"]}
-    _publish(_CTX, updated, _brief_from_current(updated))
-    _STORE.remember(updated, "replaced")
+    _publish(_CTX, updated, _brief_from_current(updated), status="replaced")
     return {
         "changed": True,
         "message": updated["reach"] or updated["title"],
@@ -417,8 +495,7 @@ def outcome_decision(body: dict) -> dict:
     if _CARD is not None:
         updated["stored"]["previous_title"] = _CARD.get("title")
     _CTX = moved
-    _publish(_CTX, updated, _brief_from_current(updated))
-    _STORE.remember(updated, "replaced")
+    _publish(_CTX, updated, _brief_from_current(updated), status="replaced")
     return {"changed": True, "message": updated["title"], **plate_fields(updated)}
 
 
@@ -439,33 +516,55 @@ class Desk(BaseHTTPRequestHandler):
         return
 
     def do_GET(self):
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
         if path == "/api/decision":
-            self._json(decision_payload())
+            gid = (parse_qs(parsed.query).get("golden_id") or [None])[0]
+            with _LOCK:
+                if gid:
+                    try:
+                        payload = open_decision(str(gid))
+                    except Exception as exc:
+                        self._json({"error": str(exc)}, 500)
+                        return
+                    status = 400 if payload.get("error") and "golden_id" not in payload else 200
+                    self._json(payload, status)
+                    return
+                self._json(decision_payload())
+            return
+        if path == "/api/work":
+            with _LOCK:
+                try:
+                    self._json(work_list())
+                except Exception as exc:
+                    self._json({"error": str(exc), "files": []}, 500)
             return
         if path in ("/", "/ask", "/next"):
-            self._file(TEMPLATES / "desk.html", "text/html; charset=utf-8")
+            self._file(FRONTEND / "index.html", "text/html; charset=utf-8")
             return
-        if self._static(path):
+        if self._asset(path):
             return
         self.send_error(404)
 
     def do_POST(self):
         path = urlparse(self.path).path
         if path == "/api/decision/accept":
-            self._json(accept_decision())
+            with _LOCK:
+                self._json(accept_decision())
             return
         if path == "/api/decision/override":
             body = self._body()
             if body is None:
                 return
-            self._json(override_decision(body))
+            with _LOCK:
+                self._json(override_decision(body))
             return
         if path == "/api/decision/outcome":
             body = self._body()
             if body is None:
                 return
-            self._json(outcome_decision(body))
+            with _LOCK:
+                self._json(outcome_decision(body))
             return
         if path != "/api/ask":
             self.send_error(404)
@@ -495,16 +594,19 @@ class Desk(BaseHTTPRequestHandler):
             return None
         return body
 
-    def _static(self, path: str) -> bool:
-        name = path.lstrip("/")
+    def _asset(self, path: str) -> bool:
+        if not path.startswith("/src/"):
+            return False
+        name = path[len("/src/") :]
         if not name or ".." in name or "/" in name:
             return False
-        candidate = (TEMPLATES / name).resolve()
-        if candidate.parent != TEMPLATES.resolve() or candidate.suffix not in {".html", ".js"}:
+        root = (FRONTEND / "src").resolve()
+        candidate = (root / name).resolve()
+        if candidate.parent != root or not candidate.is_file():
             return False
-        if not candidate.is_file():
+        kind = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}.get(candidate.suffix)
+        if kind is None:
             return False
-        kind = "text/html; charset=utf-8" if candidate.suffix == ".html" else "text/javascript; charset=utf-8"
         self._file(candidate, kind)
         return True
 

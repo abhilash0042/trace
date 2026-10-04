@@ -9,7 +9,7 @@ from layer3.definitions import feature_select, prior_break_predicate
 from layer4.accept import DecisionStore, _read, dispatch_from_layer2, quote_card
 from layer4.card import apply_outcome, assemble, disclose, override, plate_fields
 from layer4.eligibility import best_offer, current_version, evaluate, terms
-from layer4.load import workable_file_sql
+from layer4.load import workable_file_sql, workable_files_sql
 from layer4.policy import attempt_cap
 from layer4.quote import answer_from_card
 
@@ -405,10 +405,33 @@ class StoredItemTest(unittest.TestCase):
         self.assertEqual(store.current()["visible"]["reach"], shown["visible"]["reach"])
         self.assertNotIn("62.1", shown["visible"]["title"] + shown["visible"]["why"])
 
+    def test_each_file_keeps_its_own_stored_item(self):
+        import json
+
+        store = DecisionStore(self._dir())
+        first = assemble(_ctx())
+        other = _ctx()
+        other["golden_id"] = "G-OTHER"
+        second = assemble(other)
+        store.remember(first, "accepted")
+        store.remember(second, "composed")
+        self.assertEqual(store.current("G-TEST")["status"], "accepted")
+        self.assertEqual(store.current("G-OTHER")["status"], "composed")
+        self.assertIsNone(store.current())
+        store.current_path.write_text(
+            json.dumps({"status": "accepted", "visible": plate_fields(first), "stored": dict(first["stored"])}),
+            encoding="utf-8",
+        )
+        self.assertEqual(store.current("G-TEST")["visible"]["title"], first["title"])
+
     def test_break_predicate_is_shared_by_the_feature_and_the_live_file(self):
         pred = prior_break_predicate("p", "2026-09-28")
         self.assertIn(pred, feature_select("2026-09-28", None))
         self.assertIn(pred, workable_file_sql())
+        self.assertIn("LIMIT 1", workable_file_sql())
+        listed = workable_files_sql()
+        self.assertIn(pred, listed)
+        self.assertNotIn("LIMIT 1", listed)
         excluded = prior_break_predicate("p", "2026-09-28", "PTP-1")
         self.assertIn("p.promise_id <> 'PTP-1'", feature_select("2026-09-28", "PTP-1"))
         self.assertIn(excluded, feature_select("2026-09-28", "PTP-1"))
@@ -511,17 +534,16 @@ class StoredItemTest(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/decision") as response:
                 payload = json.loads(response.read().decode("utf-8"))
             self.assertEqual(payload["headline"], moved["title"])
+            self.assertEqual(payload["status"], "replaced")
             self.assertNotIn("62.1", payload["headline"])
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/shared.js") as response:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as response:
+                page = response.read().decode("utf-8")
+            self.assertIn("./src/app.js", page)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/src/live.js") as response:
                 script = response.read().decode("utf-8")
-            self.assertIn("applyPayload", script)
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/dossier.html") as response:
-                dossier = response.read().decode("utf-8")
-            self.assertIn("TRACE.pull", dossier)
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/desk.html") as response:
-                desk_page = response.read().decode("utf-8")
-            self.assertIn("Reach them", desk_page)
-            self.assertNotIn("62.1", desk_page)
+            self.assertIn("/api/decision", script)
+            self.assertIn("override-reason", script)
+            self.assertIn("/api/work", script)
         finally:
             server.shutdown()
             server.server_close()

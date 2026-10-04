@@ -38,15 +38,43 @@ class DecisionStore:
         return dispatched
 
     def remember(self, card: dict, status: str) -> dict:
-        """The item both rooms read. A later replace overwrites this one object."""
+        """The item both rooms read for this file. Another file keeps its own item."""
+        gid = (card.get("stored") or {}).get("golden_id")
+        if not gid:
+            raise ValueError("The card has no golden_id")
         record = {"status": status, "visible": plate_fields(card), "stored": dict(card["stored"])}
-        self.current_path.write_text(json.dumps(record, ensure_ascii=True), encoding="utf-8")
+        files = self._read_current()
+        files[gid] = record
+        self._write_current(files)
         return record
 
-    def current(self) -> dict | None:
+    def current(self, golden_id: str | None = None) -> dict | None:
+        files = self._read_current()
+        if golden_id:
+            return files.get(golden_id)
+        if len(files) == 1:
+            return next(iter(files.values()))
+        return None
+
+    def items(self) -> dict:
+        return self._read_current()
+
+    def _read_current(self) -> dict:
         if not self.current_path.exists():
-            return None
-        return json.loads(self.current_path.read_text(encoding="utf-8"))
+            return {}
+        raw = json.loads(self.current_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return {}
+        files = raw.get("files")
+        if isinstance(files, dict):
+            return files
+        gid = (raw.get("stored") or {}).get("golden_id") or (raw.get("visible") or {}).get("golden_id")
+        if gid and "visible" in raw:
+            return {gid: raw}
+        return {}
+
+    def _write_current(self, files: dict) -> None:
+        self.current_path.write_text(json.dumps({"files": files}, ensure_ascii=True), encoding="utf-8")
 
     def dispatch(self, card: dict, *, stops_now: bool = False) -> dict:
         key = card["stored"]["execution_key"]

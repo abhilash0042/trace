@@ -412,14 +412,12 @@ def _languages(raw) -> list[str]:
     return found
 
 
-def workable_file_sql() -> str:
-    """The live file. The same predicate as promise_break_count_prior."""
+def _workable_where() -> str:
+    """Files the desk may open. The break count uses the shared prior-break predicate."""
     pred = prior_break_predicate("p", AS_OF)
     province = province_expr("c.province_code")
     return f"""
-SELECT c.golden_id
-FROM gold.c360_customer c
-WHERE c.identity_status = 'crm_anchored'
+c.identity_status = 'crm_anchored'
   AND {province} = 'QC'
   AND c.cease_contact IS NOT TRUE
   AND c.deceased IS NOT TRUE
@@ -434,8 +432,40 @@ WHERE c.identity_status = 'crm_anchored'
       AND {pred}
   ) BETWEEN 1 AND 2
   AND coalesce(c.attempts_7d, 0) < {int(attempt_cap())}
+""".strip()
+
+
+def workable_file_sql() -> str:
+    """The first live file. The same predicate as promise_break_count_prior."""
+    return f"""
+SELECT c.golden_id
+FROM gold.c360_customer c
+WHERE {_workable_where()}
 ORDER BY c.golden_id
 LIMIT 1
+""".strip()
+
+
+def workable_files_sql() -> str:
+    """Every live file, in the same order, without the one-row limit."""
+    pred = prior_break_predicate("p", AS_OF)
+    province = province_expr("c.province_code")
+    return f"""
+SELECT c.golden_id,
+       c.worst_open_case_id AS case_id,
+       {province} AS province,
+       c.past_due_cad,
+       c.max_dpd_primary_open AS customer_dpd,
+       coalesce(c.attempts_7d, 0) AS attempts_7d,
+       (
+         SELECT count(*)
+         FROM gold.promise_event p
+         WHERE p.golden_id = c.golden_id
+           AND {pred}
+       ) AS breaks
+FROM gold.c360_customer c
+WHERE {_workable_where()}
+ORDER BY c.golden_id
 """.strip()
 
 
@@ -444,6 +474,26 @@ def select_workable_golden_id(con) -> str:
     if row is None:
         raise RuntimeError("No open file matched the next-step query")
     return row[0]
+
+
+def list_workable_files(con) -> list[dict]:
+    rows = con.execute(workable_files_sql()).fetchall()
+    keys = (
+        "golden_id",
+        "case_id",
+        "province",
+        "past_due_cad",
+        "customer_dpd",
+        "attempts_7d",
+        "breaks",
+    )
+    cap = int(attempt_cap())
+    listed = []
+    for row in rows:
+        item = dict(zip(keys, row))
+        item["attempt_cap"] = cap
+        listed.append(item)
+    return listed
 
 
 def _late_payroll(con, golden_id: str) -> bool:

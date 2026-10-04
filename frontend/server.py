@@ -234,13 +234,15 @@ def work_list() -> dict:
 
 
 def open_decision(golden_id: str) -> dict:
+    global _DECISION
     if not re.fullmatch(r"[A-Za-z0-9_-]+", golden_id or ""):
         return {"error": "That file id is not usable."}
     if _DECISION and _DECISION.get("golden_id") == golden_id:
         return decision_payload()
     cached = _OPENED.get(golden_id)
     if cached is not None:
-        return cached
+        _DECISION = cached
+        return decision_payload()
     ctx = load_context(_CON, golden_id)
     existing = _STORE.current(golden_id) if _STORE is not None else None
     if existing is not None:

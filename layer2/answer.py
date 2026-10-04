@@ -12,7 +12,9 @@ import json
 import re
 from dataclasses import dataclass
 
-from layer2.connect import RELEASE
+from layer2.compose import compose
+from layer2.connect import RELEASE, connection_pin
+from layer2.gold import UNLINKED_OPEN_OVERDUE_CAD, min_dpd, person_list_sql, province_code
 from layer2.intent import read_question
 from layer2.period import DEFAULT_GROUP, is_exam, parse_period, parse_roll
 from layer2.semantic import SQL_MARGIN, SQL_SCORE, nearest
@@ -45,6 +47,7 @@ _MEANING = {
     "ptp": "promises taken per right-party contact",
     "cost_rpc": "cost per right-party contact",
     "payroll": "share of chequing payroll deposits more than 7 days late",
+    "person_list": "people in a province who are past due and have a broken promise",
 }
 
 
@@ -191,6 +194,10 @@ def answer_question(
         )
     route = route_reading.route
     meaning_prefix = ""
+    if not route and not re.search(r"\b(rate|average|avg|share|percent|percentage|how often)\b", low):
+        spec = compose(low)
+        if spec is not None:
+            return _from_spec(con, spec)
     if not route:
         found = nearest(text)
         sql_ok = (
@@ -200,26 +207,22 @@ def answer_question(
         )
         special_ok = found.route.startswith(("refuse_", "policy_")) and found.clear
         if not sql_ok and not special_ok:
-            return Answer(
+            return _fallback(
+                con,
+                low,
                 "Not sure what this means. The closest known question is "
                 f"{_MEANING.get(found.route, found.route)} ({found.score:.2f}), which is not close enough to answer.",
-                "",
-                False,
-                [],
-                [],
             )
         if special_ok:
             special = _meaning_answer(found.route)
             if special is not None:
                 return special
         if not sql_ok:
-            return Answer(
+            return _fallback(
+                con,
+                low,
                 "Not sure what this means. The closest known question is "
                 f"{_MEANING.get(found.route, found.route)} ({found.score:.2f}), which is not close enough to answer.",
-                "",
-                False,
-                [],
-                [],
             )
         route = found.route
         meaning_prefix = f"Read as {_MEANING[found.route]}.\n"
@@ -230,15 +233,16 @@ def answer_question(
             result.answer = meaning_prefix + result.answer
         return result
 
+    if route == "person_list":
+        return emit(_person_list(con, low))
+
     if route != "dialer":
         routed = _routed_sql(route, route_reading, low)
         if routed is None:
-            return Answer(
+            return _fallback(
+                con,
+                low,
                 "Insufficient evidence: no certified metric, document, or case transcript matched this question.",
-                "",
-                False,
-                [],
-                [],
             )
         sql, note = routed
         result = _run(con, sql)
@@ -259,12 +263,10 @@ def answer_question(
             [],
         ))
 
-    return Answer(
+    return _fallback(
+        con,
+        low,
         "Insufficient evidence: no certified metric, document, or case transcript matched this question.",
-        "",
-        False,
-        [],
-        [],
     )
 
 
@@ -370,6 +372,70 @@ def _routed_sql(route: str, reading, low: str) -> tuple[str, str] | None:
     return certified, ""
 
 
+def _fallback(con: duckdb.DuckDBPyConnection, low: str, message: str) -> Answer:
+    spec = compose(low)
+    if spec is None:
+        return Answer(message, "", False, [], [])
+    return _from_spec(con, spec)
+
+
+def _from_spec(con: duckdb.DuckDBPyConnection, spec) -> Answer:
+    if spec.refused:
+        return Answer(spec.answer, "", True, [], [])
+    if spec.kind == "list":
+        count = con.execute(f"SELECT count(*) FROM (\n{spec.sql}\n) listed").fetchone()[0]
+        cursor = con.execute(spec.sql + "\nLIMIT 20")
+        columns = [item[0] for item in cursor.description]
+        rows = cursor.fetchall()
+        shown = f"Showing {len(rows)} of {count:,}.\n" if count > len(rows) else f"{count:,} rows.\n"
+        return Answer(shown + spec.note + _table(columns, rows), spec.sql, False, columns, rows)
+    result = _run(con, spec.sql)
+    unknown = (
+        len(result.rows) == 1
+        and len(result.rows[0]) == 1
+        and result.rows[0][0] is None
+    )
+    if unknown:
+        result.answer = spec.note + "The sum is null. Every value in that column is unknown.\n" + result.answer
+    else:
+        result.answer = spec.note + result.answer
+    return result
+
+
+def _person_list(con: duckdb.DuckDBPyConnection, low: str) -> Answer:
+    """People from the gold 360 view. The SQL is the certified person section, with the slots filled."""
+    province = province_code(low)
+    days = min_dpd(low)
+    broken = re.search(
+        r"\b(broken promises?|broke a promise|broken arrangements?|broke an arrangement)\b",
+        low,
+    )
+    if province is None or days is None or broken is None:
+        return Answer(
+            "The person section needs a province and a days-past-due threshold, plus a broken promise. No SQL was run.",
+            "",
+            False,
+            [],
+            [],
+        )
+    sql = person_list_sql(province, days).strip()
+    counting = re.search(r"\bhow many\b", low) is not None
+    if counting:
+        sql = f"SELECT count(*) AS people FROM (\n{sql}\n) people"
+    result = _run(con, sql)
+    pin = connection_pin(con)
+    header = (
+        f"Section person_list. Gold c360_customer for {province}, "
+        f"{days} or more days past due, with a broken promise.\n"
+        f"Unlinked cases: {pin.unlinked_cases:,}. "
+        f"Their overdue of {UNLINKED_OPEN_OVERDUE_CAD} CAD is not in the customer total.\n"
+    )
+    if not counting:
+        header = f"{len(result.rows):,} people.\n" + header
+    result.answer = header + result.answer
+    return result
+
+
 def _word(low: str, word: str) -> bool:
     return re.search(rf"\b{re.escape(word)}\b", low) is not None
 
@@ -419,7 +485,7 @@ def _policy(low: str) -> Answer | None:
             [],
             [],
         )
-    if "consumer proposal" in low:
+    if "consumer proposal" in low and not re.search(r"\b(how many|which|who|list|count)\b", low):
         return Answer(
             "A stay of proceedings applies. All collection contact stops from the filing date and the case moves to insolvency_hold.",
             "POL-COLL-001 \\u00a77.3",

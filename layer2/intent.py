@@ -6,6 +6,7 @@ reported instead of guessing. A supplied metric_id still selects the formula.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 # Phrases that mean the same route. Longer phrases are listed so a specific
@@ -110,6 +111,10 @@ def read_question(text: str, metric_id: str = "") -> Reading:
 
     if _dialer(low):
         return Reading("dialer", channel, outbound_only, group=group)
+    if _person_list(low):
+        return Reading("person_list", channel, outbound_only, group=group)
+    if _people_count(low):
+        return Reading("", channel, outbound_only, group=group)
 
     scored = [(route, _score(low, route)) for route in _SIGNALS]
     scored = [(route, score) for route, score in scored if score > 0]
@@ -206,6 +211,32 @@ def _named_channel(low: str) -> str | None:
     if len(found) == 1:
         return found[0]
     return None
+
+
+def _people_count(low: str) -> bool:
+    """A headcount or list of people stays on gold instead of a rate metric."""
+    if re.search(r"\b(rate|average|avg|share|percent|percentage|how often)\b", low):
+        return False
+    if not re.search(r"\b(customers?|people|persons?)\b", low):
+        return False
+    return re.search(r"\b(how many|number of|which|who|list)\b", low) is not None
+
+
+def _person_list(low: str) -> bool:
+    """A list of people, not a rate. Needs a province, a day threshold, and a broken promise."""
+    if not re.search(r"\b(customers?|people|persons?|who)\b", low):
+        return False
+    if re.search(r"\b(rate|average|avg|share|percent|percentage|how often)\b", low):
+        return False
+    broken = re.search(
+        r"\b(broken promises?|broke a promise|broken arrangements?|broke an arrangement)\b",
+        low,
+    )
+    if broken is None:
+        return False
+    from layer2.gold import min_dpd, province_code
+
+    return province_code(low) is not None and min_dpd(low) is not None
 
 
 def _dialer(low: str) -> bool:

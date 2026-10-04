@@ -1,0 +1,1793 @@
+{
+  "manifest_schema_version": "layer1-release-v4",
+  "release_id": "fixture-interface-v4",
+  "run_id": "fixture-interface-v4",
+  "status": "fixture",
+  "as_of_date": "2026-09-28",
+  "source": {
+    "kind": "synthetic_fixture",
+    "population": "two fictional people"
+  },
+  "versions": {
+    "identity_rule_version": "layer1-v4.0",
+    "context_version": "metric-v4.0"
+  },
+  "products": [
+    {
+      "name": "c360_customer",
+      "path": "c360_customer.parquet",
+      "rows": 2,
+      "grain": "one allocated Golden entity at 2026-09-28",
+      "keys": [
+        "golden_id"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "as_of_date",
+          "type": "DATE",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "identity_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "n_crm_records",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "source_systems",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "n_source_keys",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "link_methods",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "link_evidence_classes",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "legal_name",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "date_of_birth",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "province_code",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "time_zone",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "time_zone_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "preferred_language",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "cease_contact",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "cease_contact_effective_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "internal_do_not_call",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "internal_do_not_call_effective_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "deceased",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "deceased_effective_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "bankruptcy",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "bankruptcy_effective_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "consumer_proposal",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "consumer_proposal_effective_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "national_dncl_telemarketing_only",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "national_dncl_telemarketing_only_effective_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "casl_email_marketing_consent",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "casl_email_marketing_consent_effective_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "n_accounts",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_open_accounts",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_card",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_loan",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_deposit",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "max_dpd_primary_all",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "max_dpd_primary_open",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "n_accounts_dpd_unknown",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "past_due_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "past_due_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "balance_owed_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "balance_owed_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "deposits_held_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "deposits_held_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "overdraft_drawn_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "overdraft_drawn_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "past_due_cad_eligible_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "past_due_cad_known_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "past_due_cad_unknown_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "past_due_cad_coverage_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "past_due_usd_eligible_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "past_due_usd_known_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "past_due_usd_unknown_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "past_due_usd_coverage_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "balance_owed_cad_eligible_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "balance_owed_cad_known_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "balance_owed_cad_unknown_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "balance_owed_cad_coverage_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "balance_owed_usd_eligible_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "balance_owed_usd_known_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "balance_owed_usd_unknown_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "balance_owed_usd_coverage_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "deposits_held_cad_eligible_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "deposits_held_cad_known_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "deposits_held_cad_unknown_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "deposits_held_cad_coverage_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "deposits_held_usd_eligible_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "deposits_held_usd_known_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "deposits_held_usd_unknown_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "deposits_held_usd_coverage_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "overdraft_drawn_cad_eligible_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "overdraft_drawn_cad_known_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "overdraft_drawn_cad_unknown_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "overdraft_drawn_cad_coverage_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "overdraft_drawn_usd_eligible_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "overdraft_drawn_usd_known_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "overdraft_drawn_usd_unknown_count",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "overdraft_drawn_usd_coverage_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "n_joint_holder_roles",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_co_borrower_roles",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "secondary_past_due_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "secondary_past_due_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "secondary_balance_owed_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "secondary_balance_owed_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "has_open_case",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "n_open_cases",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_cases_total",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "open_case_ids_top20",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "open_case_ids_truncated",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "worst_open_case_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "worst_open_case_dpd",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "worst_open_bucket_stored",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "worst_open_bucket_recomputed",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "open_case_overdue_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "open_case_overdue_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "open_hold_statuses",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "representative_case_queue",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "representative_case_treatment",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "attempts_7d",
+          "type": "BIGINT",
+          "nullable": true
+        },
+        {
+          "name": "attempts_30d",
+          "type": "BIGINT",
+          "nullable": true
+        },
+        {
+          "name": "rpc_30d",
+          "type": "BIGINT",
+          "nullable": true
+        },
+        {
+          "name": "last_attempt_ts",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "last_rpc_ts",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "n_hour_repaired",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_sms_telemetry_conflict",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_open_ptp",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "open_ptp_ids_top20",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "open_ptp_ids_truncated",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "ptp_kept_12m",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "ptp_partially_kept_12m",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "ptp_broken_12m",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_active_plans",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "active_plan_ids_top20",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "active_plan_ids_truncated",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "representative_plan_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "representative_plan_program_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "representative_plan_program_version",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "representative_plan_status",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "bureau_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "bureau_score",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "bureau_score_scale",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "bureau_pull_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "bureau_dfi0812_flag",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "income_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "salary_months_12m",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "salary_gap_months_12m",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "last_salary_credit_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "dq_flags_top20",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "dq_flags_truncated",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "n_quarantined_events",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "n_review_events",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "lineage_ref",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "contact_constraint_ref",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "identity_rule_version",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "context_version",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "identity_map",
+      "path": "identity_map.parquet",
+      "rows": 3,
+      "grain": "one namespaced source key to one golden_id",
+      "keys": [
+        "source_system",
+        "source_key"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "source_system",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "source_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "method",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "confidence_kind",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "fields_agreed",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "fields_missing",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "rule_version",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "decision_version",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "valid_from",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "valid_to",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "known_from",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "known_to",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "observation_time_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "golden_person",
+      "path": "golden_person.parquet",
+      "rows": 2,
+      "grain": "one allocated Golden entity, current version",
+      "keys": [
+        "golden_id"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "identity_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "legal_name",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "date_of_birth",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "province_code",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "as_of_date",
+          "type": "DATE",
+          "nullable": false
+        },
+        {
+          "name": "identity_rule_version",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "account_registry",
+      "path": "account_registry.parquet",
+      "rows": 1,
+      "grain": "one current card, loan, or deposit account",
+      "keys": [
+        "account_key"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "family",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "source_system",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "is_open",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "dpd",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "dpd_applicable",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "past_due",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "balance_owed",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "balance_held",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "overdraft_drawn",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "person_account_role",
+      "path": "person_account_role.parquet",
+      "rows": 1,
+      "grain": "one person, one account, one role",
+      "keys": [
+        "golden_id",
+        "account_key",
+        "role"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "valid_from",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "valid_to",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "evidence_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "known_from",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "known_to",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "interval_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "case_registry",
+      "path": "case_registry.parquet",
+      "rows": 1,
+      "grain": "one case with its repaired customer",
+      "keys": [
+        "case_id"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "case_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "outcome",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "case_status",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "overdue_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "overdue_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "exposure_cad",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "exposure_usd",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "dpd",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "bucket_stored",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "hold_status",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "queue",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "treatment",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "case_account",
+      "path": "case_account.parquet",
+      "rows": 1,
+      "grain": "one case, one member account",
+      "keys": [
+        "case_id",
+        "account_key"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "case_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "account_person_observation",
+      "path": "account_person_observation.parquet",
+      "rows": 1,
+      "grain": "one dated CRM observation on an account",
+      "keys": [
+        "account_key",
+        "evidence_date",
+        "crm_customer_id"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "evidence_date",
+          "type": "DATE",
+          "nullable": false
+        },
+        {
+          "name": "crm_customer_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "known_from",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "evidence_precision",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "id_repair",
+      "path": "id_repair.parquet",
+      "rows": 1,
+      "grain": "one repaired key",
+      "keys": [
+        "raw_value",
+        "method"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "raw_value",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "repaired_value",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "method",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "evidence",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "rule_version",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "review_queue",
+      "path": "review_queue.parquet",
+      "rows": 0,
+      "grain": "one unresolved decision",
+      "keys": [
+        "review_id"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "review_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "source_system",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "source_key",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "unmatched",
+      "path": "unmatched.parquet",
+      "rows": 0,
+      "grain": "one source person refused for linking",
+      "keys": [
+        "source_system",
+        "source_key"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "source_system",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "source_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "contact_event",
+      "path": "contact_event.parquet",
+      "rows": 1,
+      "grain": "one contact event",
+      "keys": [
+        "event_id"
+      ],
+      "batch": "events",
+      "schema": [
+        {
+          "name": "event_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "case_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "event_ts",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "is_attempt",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "is_rpc",
+          "type": "BOOLEAN",
+          "nullable": true
+        },
+        {
+          "name": "is_system",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "channel_clean",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "contact_hour_from_ts",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "hour_disagreement",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "promise_event",
+      "path": "promise_event.parquet",
+      "rows": 1,
+      "grain": "one promise",
+      "keys": [
+        "promise_id"
+      ],
+      "batch": "events",
+      "schema": [
+        {
+          "name": "promise_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "case_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "created_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "resolution_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "note_ref",
+      "path": "note_ref.parquet",
+      "rows": 0,
+      "grain": "one agent note pointer",
+      "keys": [
+        "note_id"
+      ],
+      "batch": "events",
+      "schema": [
+        {
+          "name": "note_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "note_ts",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "last_edited_ts",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "known_from",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "known_to",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "availability_status",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "transcript_ref",
+      "path": "transcript_ref.parquet",
+      "rows": 0,
+      "grain": "one transcript pointer",
+      "keys": [
+        "transcript_id"
+      ],
+      "batch": "events",
+      "schema": [
+        {
+          "name": "transcript_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "case_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "quarantine",
+      "path": "quarantine.parquet",
+      "rows": 0,
+      "grain": "one excluded source row",
+      "keys": [
+        "quarantine_id"
+      ],
+      "batch": "current_book",
+      "schema": [
+        {
+          "name": "quarantine_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "source_table",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "source_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "dq_results",
+      "path": "dq_results.parquet",
+      "rows": 0,
+      "grain": "one quality rule",
+      "keys": [
+        "rule_id"
+      ],
+      "batch": "publish",
+      "schema": [
+        {
+          "name": "rule_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "table_name",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "eligible_denominator",
+          "type": "BIGINT",
+          "nullable": true
+        },
+        {
+          "name": "affected_rows",
+          "type": "BIGINT",
+          "nullable": true
+        },
+        {
+          "name": "distinct_entities",
+          "type": "BIGINT",
+          "nullable": true
+        },
+        {
+          "name": "severity",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "handling",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "repaired_count",
+          "type": "BIGINT",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "account_state",
+      "path": "account_state.parquet",
+      "rows": 0,
+      "grain": "one account at one snapshot date",
+      "keys": [
+        "account_key",
+        "snapshot_date"
+      ],
+      "batch": "histories",
+      "schema": [
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "snapshot_date",
+          "type": "DATE",
+          "nullable": false
+        },
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "currency",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "dpd",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "balance",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "known_from",
+          "type": "TIMESTAMP",
+          "nullable": true
+        },
+        {
+          "name": "state_precision",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "transaction_event",
+      "path": "transaction_event.parquet",
+      "rows": 0,
+      "grain": "one transaction on an account",
+      "keys": [
+        "transaction_id"
+      ],
+      "batch": "histories",
+      "schema": [
+        {
+          "name": "transaction_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "event_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "amount",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "currency",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "salary_month_state",
+      "path": "salary_month_state.parquet",
+      "rows": 0,
+      "grain": "one deposit account, one month",
+      "keys": [
+        "account_key",
+        "month"
+      ],
+      "batch": "histories",
+      "schema": [
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "month",
+          "type": "DATE",
+          "nullable": false
+        },
+        {
+          "name": "golden_id",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "credit_amount",
+          "type": "DECIMAL(20,2)",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "card_statement",
+      "path": "card_statement.parquet",
+      "rows": 0,
+      "grain": "one card statement",
+      "keys": [
+        "statement_id"
+      ],
+      "batch": "histories",
+      "schema": [
+        {
+          "name": "statement_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "statement_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "loan_instalment_schedule",
+      "path": "loan_instalment_schedule.parquet",
+      "rows": 0,
+      "grain": "one loan instalment",
+      "keys": [
+        "instalment_id"
+      ],
+      "batch": "histories",
+      "schema": [
+        {
+          "name": "instalment_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "account_key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "due_date",
+          "type": "DATE",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "bureau_state",
+      "path": "bureau_state.parquet",
+      "rows": 0,
+      "grain": "one bureau pull for a subject",
+      "keys": [
+        "bank_subject_ref",
+        "pull_date"
+      ],
+      "batch": "histories",
+      "schema": [
+        {
+          "name": "bank_subject_ref",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "pull_date",
+          "type": "DATE",
+          "nullable": false
+        },
+        {
+          "name": "score",
+          "type": "INTEGER",
+          "nullable": true
+        },
+        {
+          "name": "score_scale",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "release_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ]
+    }
+  ],
+  "gate_A": false,
+  "gate_B": {
+    "historical_features_enabled": false,
+    "certified_families": []
+  },
+  "capabilities": {
+    "contact_scheduling_enabled": false,
+    "historical_features_enabled": false
+  },
+  "limitations": [
+    "Schema handoff only. Not the Maple population.",
+    "History products in this directory are empty shells with the declared columns.",
+    "out/CURRENT.json is unchanged."
+  ]
+}

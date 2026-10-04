@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Data contract</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 1920px; height: 1080px; background: #ffffff; }
+    body { font-family: "Segoe UI", system-ui, sans-serif; color: #1c1916; }
+    .slide {
+      width: 1920px;
+      height: 1080px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0 120px;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; }
+    .node {
+      width: 340px;
+      border: 1px solid #e6e1d8;
+      border-radius: 18px;
+      padding: 28px 26px 24px;
+      background: #fff;
+    }
+    .k { font-size: 13px; letter-spacing: 0.16em; color: #8a4b32; font-weight: 650; }
+    h2 { margin: 10px 0 0; font-size: 28px; font-weight: 620; }
+    p { margin: 8px 0 0; color: #6b6560; font-size: 18px; line-height: 1.35; }
+    .arrow { color: #c8c2b8; font-size: 28px; }
+    .rules {
+      margin-top: 56px;
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid #eee8df;
+      padding-top: 28px;
+    }
+    .rules div { width: 340px; }
+    .rules b { display: block; font-size: 18px; font-weight: 620; }
+    .rules span { display: block; margin-top: 4px; color: #6b6560; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <div class="slide">
+    <div class="row">
+      <div class="node">
+        <div class="k">IDENTITY</div>
+        <h2>golden_id</h2>
+        <p>One person. Conflicting links wait in review.</p>
+      </div>
+      <div class="arrow">→</div>
+      <div class="node">
+        <div class="k">BOOK</div>
+        <h2>28 Sep 2026</h2>
+        <p>CAD and USD stay apart. A blank days-past-due stays blank.</p>
+      </div>
+      <div class="arrow">→</div>
+      <div class="node">
+        <div class="k">FEATURES</div>
+        <h2>feature_set_v1</h2>
+        <p>The same definition feeds the file and the live card.</p>
+      </div>
+      <div class="arrow">→</div>
+      <div class="node">
+        <div class="k">CARD</div>
+        <h2>One instruction</h2>
+        <p>Do this. Reach them. You. A hold has no phone line.</p>
+      </div>
+    </div>
+    <div class="rules">
+      <div><b>One row</b><span>per person, case, and account</span></div>
+      <div><b>Missing stays missing</b><span>it is not stored as zero</span></div>
+      <div><b>Release pin</b><span>another release is refused</span></div>
+      <div><b>No score on the card</b><span>the stored pin stays off the plate</span></div>
+    </div>
+  </div>
+</body>
+</html>

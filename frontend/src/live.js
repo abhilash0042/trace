@@ -40,12 +40,13 @@ let page = "ask";
 let selected = "";
 let filter = "All cases";
 let search = "";
-let tab = "next";
+let tab = "";
 let queuePage = 0;
 let opening = false;
 let openToken = 0;
 const opened = new Map();
-const PAGE_SIZE = 40;
+const rowOpen = new Set();
+const PAGE_SIZE = 8;
 let decision = null;
 let files = [];
 let asked = null;
@@ -55,6 +56,21 @@ let overrideLine = "reach";
 let overrideValue = "";
 let overrideReason = "";
 let reviewNote = "";
+let reviewOpen = false;
+let askOpen = false;
+let showSql = false;
+let showRows = false;
+let cardOpen = "";
+let railOpen = true;
+
+const bookQuestions = [
+  "How many open cases are there, by bucket?",
+  "How often did an outbound call reach the right party?",
+  "How overdue are the open cases on average, by queue?",
+  "Which customers in Quebec are 60 or more days past due and have a broken promise?",
+  "How many times can we call an account in a week?",
+  "How much was paid against promises?",
+];
 
 const statusLabel = {
   composed: "Needs review",
@@ -242,13 +258,66 @@ function linesOf(card) {
   return [card.why, card.card_why, card.rules].filter(Boolean);
 }
 
+function sheetTable(caption, headers, body) {
+  if (!body) return "";
+  return `<div class="sheet-wrap"><table class="sheet"><caption class="sr-only">${esc(caption)}</caption><thead><tr>${headers
+    .map((header) => `<th>${esc(header)}</th>`)
+    .join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function valueCell(row) {
+  const value = row.value || row.strong || "—";
+  const note = row.note || row.p || "";
+  return `<td>${esc(value)}${note ? `<small>${esc(note)}</small>` : ""}</td>`;
+}
+
+function splitTables(left, right) {
+  if (!left) return right || "";
+  if (!right) return left;
+  return `<div class="sheet-split">${left}${right}</div>`;
+}
+
+function pairedFacts(caption, rows) {
+  const items = (rows || []).filter((row) => row && (row.label || row.span || row.value || row.strong || row.note || row.p));
+  if (!items.length) return "";
+  const bulky = (row) => `${row.value || row.strong || ""} ${row.note || row.p || ""}`.length > 140;
+  const shorts = items.filter((row) => !bulky(row));
+  const longs = items.filter((row) => bulky(row));
+  const half = (list) => {
+    if (!list.length) return "";
+    const body = list
+      .map((row) => `<tr><th scope="row">${esc(row.label || row.span || "")}</th>${valueCell(row)}</tr>`)
+      .join("");
+    return sheetTable(caption, ["Field", "Value"], body);
+  };
+  const mid = Math.ceil(shorts.length / 2);
+  const wide = longs.map((row) => half([row])).join("");
+  return `${splitTables(half(shorts.slice(0, mid)), half(shorts.slice(mid)))}${wide ? `<div class="sheet-stack">${wide}</div>` : ""}`;
+}
+
+function wordTable(words) {
+  const items = words || [];
+  if (!items.length) return "";
+  const table = (list) =>
+    sheetTable(
+      "Words",
+      ["Word", "Meaning"],
+      list.map((word) => `<tr><th scope="row">${esc(word.term)}</th><td>${esc(word.means)}</td></tr>`).join(""),
+    );
+  const mid = Math.ceil(items.length / 2);
+  return splitTables(table(items.slice(0, mid)), table(items.slice(mid)));
+}
+
+function sourceTable(lines) {
+  const items = (lines || []).filter(Boolean);
+  if (!items.length) return "";
+  const table = (list) => sheetTable("Sources", ["Source"], list.map((line) => `<tr><td>${esc(line)}</td></tr>`).join(""));
+  const mid = Math.ceil(items.length / 2);
+  return splitTables(table(items.slice(0, mid)), table(items.slice(mid)));
+}
+
 function facts(rows) {
-  return (rows || [])
-    .map(
-      (row) =>
-        `<article class="fact"><span>${esc(row.label || row.span || "")}</span><strong>${esc(row.value || row.strong || "")}</strong>${row.note || row.p ? `<p>${esc(row.note || row.p)}</p>` : ""}</article>`,
-    )
-    .join("");
+  return pairedFacts("Facts", rows);
 }
 
 function block(title, about, body) {
@@ -298,7 +367,7 @@ function plate(card) {
 
 function render() {
   const count = String(files.length).padStart(2, "0");
-  $("#app").innerHTML = `<aside class="sidebar"><a class="brand" href="#" data-action="nav" data-page="ask"><span class="brandmark">t<span>·</span></span>trace<span class="brand-dot">®</span></a><div class="workspace-label">MAPLE BANK <span>↗</span></div><div class="nav-label">WORKSPACE</div><nav aria-label="Main navigation">${[
+  $("#app").innerHTML = `<aside class="sidebar${railOpen ? "" : " closed"}"><div class="brand-row"><a class="brand" href="#" data-action="nav" data-page="ask"><span class="brandmark">t<span>·</span></span><span class="brand-copy"><span class="brand-name">trace<span class="brand-dot">®</span></span><span class="tagline">One next step</span></span></a><button type="button" class="rail-toggle" data-action="rail" aria-expanded="${railOpen}" aria-label="${railOpen ? "Close the menu" : "Open the menu"}">${icon("chevron", 16)}</button></div><div class="workspace-label">MAPLE BANK <span>↗</span></div><div class="nav-label">WORKSPACE</div><nav aria-label="Main navigation">${[
     ["ask", "search", "Ask the book"],
     ["queue", "grid", "Collection queue"],
     ["work", "users", "My work"],
@@ -323,18 +392,30 @@ function channelName(value) {
   const names = { email: "email", sms: "text", phone: "phone", call: "phone" };
   return names[String(value || "").toLowerCase()] || phrase(value);
 }
+function situationFacts(item) {
+  const rows = [];
+  const add = (label, value) => {
+    if (value === undefined || value === null || String(value).trim() === "") return;
+    rows.push({ label, value: String(value) });
+  };
+  if (item.breaks !== undefined) add("Promises", `${item.breaks} broken`);
+  if (item.attempts_7d !== undefined) add("Calls", `${item.attempts_7d} of ${item.attempt_cap ?? "—"}`);
+  add("Language", languageName(item.language));
+  add("Time zone", item.time_zone || "");
+  add("Asked for", channelName(item.preferred_channel));
+  add("Queue", phrase(item.queue));
+  add("Treatment", phrase(item.treatment));
+  if (item.active_plans !== undefined && item.active_plans !== null) add("Plans", String(item.active_plans));
+  return rows;
+}
+
 function analysis(item) {
-  const facts = [
-    item.breaks === undefined ? "" : `${item.breaks} broken ${Number(item.breaks) === 1 ? "promise" : "promises"}`,
-    item.attempts_7d === undefined ? "" : `${item.attempts_7d} of ${item.attempt_cap ?? "—"} calls`,
-    languageName(item.language),
-    item.time_zone || "",
-    channelName(item.preferred_channel) ? `Asked for ${channelName(item.preferred_channel)}` : "",
-    phrase(item.queue) ? `${phrase(item.queue)} queue` : "",
-    phrase(item.treatment) ? `Treatment ${phrase(item.treatment)}` : "",
-    item.active_plans === undefined || item.active_plans === null ? "" : `${item.active_plans} active plans`,
-  ].filter(Boolean);
-  return `<strong class="normal">${esc(item.title || "Card not opened yet")}</strong>${facts.map((line) => `<small>${esc(line)}</small>`).join("")}`;
+  const extra = situationFacts(item);
+  const open = rowOpen.has(item.golden_id);
+  const more = extra.length
+    ? `<button type="button" class="text-toggle" data-action="row-more" data-id="${esc(item.golden_id)}">${open ? "Hide details" : "Show details"}</button>${open ? `<div class="mini-facts">${extra.map((row) => `<div><span>${esc(row.label)}</span><b>${esc(row.value)}</b></div>`).join("")}</div>` : ""}`
+    : "";
+  return `<strong class="normal">${esc(item.title || "Card not opened yet")}</strong>${more}`;
 }
 
 function queue() {
@@ -352,11 +433,11 @@ function queue() {
   if (queuePage > pages - 1) queuePage = pages - 1;
   const start = queuePage * PAGE_SIZE;
   const shown = rows.slice(start, start + PAGE_SIZE);
-  return `${heading("A CLEARER PATH FORWARD", "Make the next step count.", "Each row is a workable file. Opening it loads the stored card.", `<div class="date-card">BOOK DATE<span>28 September</span></div>`)}<section class="metrics" aria-label="Queue metrics">${[
-    ["Workable files", String(files.length).padStart(2, "0"), "Quebec files inside the break and attempt rules", "grid"],
-    ["Awaiting review", String(review).padStart(2, "0"), "Composed, replaced, or not opened yet", "file"],
-    ["Holds", String(holds).padStart(2, "0"), "Stored action is a hold", "shield"],
-    ["Accepted", String(files.filter((item) => item.status === "accepted").length).padStart(2, "0"), "Stored. Not sent to the dialer", "check"],
+  return `${heading("A CLEARER PATH FORWARD", "Make the next step count.", "Eight files at a time. Open one to read its card.", `<div class="date-card">BOOK DATE<span>28 September</span></div>`)}<section class="metrics" aria-label="Queue metrics">${[
+    ["Workable files", String(files.length).padStart(2, "0"), "Ready to open", "grid"],
+    ["Awaiting review", String(review).padStart(2, "0"), "Not accepted yet", "file"],
+    ["Holds", String(holds).padStart(2, "0"), "Do not call", "shield"],
+    ["Accepted", String(files.filter((item) => item.status === "accepted").length).padStart(2, "0"), "Stored, not dialed", "check"],
   ]
     .map(
       ([l, n, d, i]) =>
@@ -391,18 +472,18 @@ function answerPanel(result) {
   const rows = result.rows || [];
   const dump = columns.length > 0 && String(result.answer || "").startsWith(columns[0]);
   const kind = result.refused ? "Refused" : result.sql ? "SQL ran" : result.source === "Stored collector card" ? "Stored card" : result.source ? "Policy" : "Answer";
-  return `<section class="panel answer-panel"><div class="panel-heading"><div><h2>Answer</h2><p>${esc(result.question || "")}</p></div>${pill(kind, result.refused ? "rose" : "green")}</div>${dump ? "" : `<p class="read">${esc(result.answer || "")}</p>`}${result.sql ? `<h3 class="block-label">SQL</h3><pre class="sql">${esc(result.sql)}</pre>` : ""}${result.source ? `<p class="muted">Source: ${esc(cited(result.source))}</p>` : ""}${columns.length ? `<h3 class="block-label">Rows</h3><p class="muted">Showing ${esc(result.shown ?? rows.length)} of ${esc(result.row_count ?? rows.length)}</p><div class="table-scroll"><table class="live-table"><thead><tr>${columns.map((name) => `<th>${esc(name)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${esc(cell ?? "")}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${columns.length}" class="empty">The query returned no rows.</td></tr>`}</tbody></table></div>` : ""}</section>`;
+  const sql = result.sql
+    ? `<button type="button" class="text-toggle" data-action="reveal" data-panel="sql">${showSql ? "Hide the SQL" : "Show the SQL"}</button>${showSql ? `<pre class="sql">${esc(result.sql)}</pre>` : ""}`
+    : "";
+  const table = columns.length
+    ? `<button type="button" class="text-toggle" data-action="reveal" data-panel="rows">${showRows ? "Hide the rows" : `Show ${esc(result.shown ?? rows.length)} of ${esc(result.row_count ?? rows.length)} rows`}</button>${showRows ? `<div class="table-scroll"><table class="live-table"><thead><tr>${columns.map((name) => `<th>${esc(name)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${esc(cell ?? "")}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${columns.length}" class="empty">The query returned no rows.</td></tr>`}</tbody></table></div>` : ""}`
+    : "";
+  return `<section class="panel answer-panel"><div class="panel-heading"><div><h2>Answer</h2><p>${esc(result.question || "")}</p></div>${pill(kind, result.refused ? "rose" : "green")}</div>${dump ? "" : `<p class="answer-lead">${esc(result.answer || "")}</p>`}${sql}${result.source ? `<p class="source-line">Source · ${esc(cited(result.source))}</p>` : ""}${table}</section>`;
 }
 
 function askPage() {
-  const examples = [
-    "How many Quebec customers have a broken promise?",
-    "What should I do next?",
-    "How many call attempts in 7 days?",
-    "What is the right-party contact rate?",
-    "Rank customers by gender",
-  ];
-  return `${heading("LAYER 2", "Ask the book.", "Type a question. The desk answers it, then shows the SQL and the rows.")}<section class="panel ask-box"><label class="field">Question<textarea id="ask-q" rows="3" placeholder="How many Quebec customers have a broken promise?" aria-label="Question">${esc(asked?.question || "")}</textarea></label><div class="ask-chips">${examples.map((question) => `<button type="button" class="chip" data-action="ask-example" data-q="${esc(question)}">${esc(question)}</button>`).join("")}</div><div class="dialog-actions">${button(asking ? "Running…" : "Run question", "ask", "primary", asking ? "disabled" : "")}</div>${asking ? `<p class="about">Running the question on the published book.</p>` : ""}</section>${asking ? "" : answerPanel(asked)}`;
+  const prompt = bookQuestions[0];
+  return `${heading("LAYER 2", "Ask the book.", "The answer comes first. The SQL and the rows open underneath.")}<section class="panel ask-box"><div class="ask-top"><label class="field">Question<textarea id="ask-q" rows="2" placeholder="${esc(prompt)}" aria-label="Question">${esc(asked?.question || "")}</textarea></label>${button(asking ? "Running…" : "Run question", "ask", "primary", asking ? "disabled" : "")}</div><details class="examples"><summary>Common questions</summary><div class="ask-chips">${bookQuestions.map((question) => `<button type="button" class="chip" data-action="ask-example" data-q="${esc(question)}">${esc(question)}</button>`).join("")}</div></details>${asking ? `<p class="ask-status">Running the question on the published book.</p>` : ""}</section>${asking ? "" : answerPanel(asked)}`;
 }
 
 function nextStep(card) {
@@ -448,27 +529,45 @@ function fold(id, title, about, body) {
   return `<section class="fold ${open ? "open" : ""}"><button type="button" class="fold-head" data-action="fold" data-tab="${id}" aria-expanded="${open}"><span><strong>${esc(title)}</strong><small>${esc(about)}</small></span><span class="fold-mark" aria-hidden="true">${open ? "−" : "+"}</span></button>${open ? `<div class="fold-body">${body}</div>` : ""}</section>`;
 }
 
-function dashBody(card) {
-  const branches = (Array.isArray(card.branches) ? card.branches : []).map((branch) => ({
-    span: branch.if || "If this happens",
-    strong: branch.title || "",
-    p: [branch.do, branch.reach, branch.you].filter(Boolean).join(" "),
-  }));
-  const whyLines = linesOf(card);
-  const why = whyLines.map((line) => `<p class="read">${esc(line)}</p>`).join("");
-  const pin = [card.policy, card.release_id, card.feature_set_version, card.book_date].filter(Boolean).join(" · ");
+function branchTable(branches) {
+  if (!branches.length) return `<p class="read">This sentence is the whole card. Nothing follows it.</p>`;
+  const body = branches
+    .map((branch) => {
+      const then = [branch.do, branch.reach, branch.you].filter(Boolean).join(" · ");
+      return `<tr><th scope="row">${esc(branch.if || "If this happens")}</th><td>${esc(branch.title || "")}</td><td>${esc(then || "—")}</td></tr>`;
+    })
+    .join("");
+  return sheetTable("If this happens", ["If this happens", "Next sentence", "What changes"], body);
+}
+
+function whyTable(lines, pin) {
+  if (!lines.length && !pin) return "";
+  const body = lines.map((line) => `<tr><td>${esc(line)}</td></tr>`).join("");
+  return `${body ? sheetTable("Why this card", ["What decided the sentence"], body) : ""}${pin ? `<p class="pin">${esc(pin)}</p>` : ""}`;
+}
+
+function deskBody(card) {
   const words = Array.isArray(card.words) ? card.words : [];
   const sources = Array.isArray(card.sources) ? card.sources : [];
-  const desk = facts(card.desk);
-  const notes = `${words.map((word) => `<article class="fact"><span>${esc(word.term)}</span><p>${esc(word.means)}</p></article>`).join("")}${sources.map((line) => `<article class="fact"><p>${esc(line)}</p></article>`).join("")}`;
-  const nextBody = branches.length
-    ? facts(branches)
-    : `<p class="read">This sentence is the whole card. Nothing follows it.</p>`;
+  const roster = pairedFacts("On this shift", card.desk);
+  const glossary = wordTable(words);
+  const from = sourceTable(sources);
+  return `${roster ? `<h3>On this shift</h3>${roster}` : ""}${glossary ? `<h3>Words</h3>${glossary}` : ""}${from ? `<h3>Where this came from</h3>${from}` : ""}`;
+}
+
+function dashBody(card) {
+  const branches = Array.isArray(card.branches) ? card.branches : [];
+  const whyLines = linesOf(card);
+  const pin = [card.policy, card.release_id, card.feature_set_version, card.book_date].filter(Boolean).join(" · ");
+  const nextBody = branchTable(branches);
+  const why = whyTable(whyLines, pin);
+  const file = pairedFacts("This file", card.situation);
+  const desk = deskBody(card);
   return `<div class="folds">${[
-    fold("next", "The next card", branches.length ? `${branches.length} things you might hear. One section stays open.` : "Nothing follows this sentence.", nextBody),
-    fold("file", "This file", "Amounts, promises, language, channel, and the case.", facts(card.situation) || `<p class="read">No file facts on this card.</p>`),
-    fold("why", "Why this card", "The facts that chose this sentence, then the policy.", why + (pin ? `<p class="read muted">${esc(pin)}</p>` : "") || `<p class="read">No reason lines on this card.</p>`),
-    fold("desk", "The desk", "Who is on shift, what the words mean, and where the lines came from.", desk + notes || `<p class="read">No desk lines on this card.</p>`),
+    fold("next", "If this happens", branches.length ? `${branches.length} ${branches.length === 1 ? "thing" : "things"} you might hear.` : "Nothing follows this sentence.", nextBody),
+    fold("file", "This file", "Amounts, promises, language, channel, and the case.", file || `<p class="read">No file facts on this card.</p>`),
+    fold("why", "Why this card", "The facts that chose this sentence, then the policy.", why || `<p class="read">No reason lines on this card.</p>`),
+    fold("desk", "The desk", "Who is on shift, what the words mean, and where the lines came from.", desk || `<p class="read">No desk lines on this card.</p>`),
   ].join("")}</div>`;
 }
 
@@ -476,9 +575,10 @@ function fileAsk() {
   const examples = [
     ["This card", "What is our next best action on this file?"],
     ["The rule", "What is the maximum number of outbound calls allowed in seven days?"],
-    ["The book", "Which hour gets the best right-party contact?"],
+    ["The book", "How often did an outbound call reach the right party?"],
   ];
-  return `<section class="panel file-ask"><div class="panel-heading"><div><h2>Ask about this file</h2><p class="about">A question about the next step quotes the stored sentence. A rule quotes the policy. Anything else runs on the book and shows the SQL and the rows.</p></div></div><div class="ask-chips">${examples.map(([label, question]) => `<button type="button" class="chip" data-action="ask-example" data-q="${esc(question)}"><b>${label}</b> ${esc(question)}</button>`).join("")}</div><label class="field">Question<textarea id="ask-q" rows="2" placeholder="Type a question" aria-label="Question">${esc(asked?.question || "")}</textarea></label><div class="dialog-actions">${button(asking ? "Running…" : "Run question", "ask", "primary", asking ? "disabled" : "")}${button("Open Ask the book", "nav", "secondary", 'data-page="ask"')}</div>${asking ? `<p class="about">Running the question.</p>` : ""}</section>${asking ? "" : answerPanel(asked)}`;
+  const body = `<div class="ask-top"><label class="field">Question<textarea id="ask-q" rows="2" placeholder="Type a question" aria-label="Question">${esc(asked?.question || "")}</textarea></label><span class="ask-actions">${button(asking ? "Running…" : "Run question", "ask", "primary", asking ? "disabled" : "")}${button("Open Ask the book", "nav", "secondary", 'data-page="ask"')}</span></div><div class="ask-chips">${examples.map(([label, question]) => `<button type="button" class="chip" data-action="ask-example" data-q="${esc(question)}"><b>${label}</b> ${esc(question)}</button>`).join("")}</div>${asking ? `<p class="ask-status">Running the question.</p>` : ""}`;
+  return `<section class="panel file-ask"><button type="button" class="fold-head" data-action="reveal" data-panel="ask" aria-expanded="${askOpen}"><span><strong>Ask about this file</strong><small>The card, the rule, or the book.</small></span><span class="fold-mark" aria-hidden="true">${askOpen ? "−" : "+"}</span></button>${askOpen ? `<div class="fold-body">${body}</div>` : ""}</section>${askOpen && !asking ? answerPanel(asked) : ""}`;
 }
 
 function reviewPanel(canAccept) {
@@ -486,7 +586,8 @@ function reviewPanel(canAccept) {
   const kept = canAccept
     ? button("Accept this card", "accept", "primary")
     : pill(textFor({ status: decision.status }), toneFor({ status: decision.status }));
-  return `<section class="panel review-panel"><div class="panel-heading"><div><h2>Review this card</h2><p class="about">Accept stores the sentence, the contact line, and the handler. A change needs a reason, and the later lines are written again. Nothing is placed on the dialer.</p></div></div><div class="review-accept"><div><strong>Keep this card</strong><p>The card stays as it is. Accept stores it for this file.</p></div>${kept}</div><div class="review-change"><strong>Change one line</strong><p class="about">An empty reason leaves the card as it is.</p><label class="field">What to change<select id="override-line"><option value="reach" ${hourMode ? "selected" : ""}>The hour they are called</option><option value="do" ${hourMode ? "" : "selected"}>Hold the file</option></select></label><label class="field">${hourMode ? "New hour" : "Confirmation"}<input id="override-value" value="${esc(overrideValue)}" placeholder="${hourMode ? "19:00" : "hold"}" aria-label="${hourMode ? "New hour" : "Type hold"}"></label><p class="about">${hourMode ? "Use 17:00, 18:00, 19:00, or 20:00. The collector on that shift is chosen again." : "Type the word hold. The call, the email, and the SMS stop, and the file leaves the collector."}</p><label class="field">Reason<textarea id="override-reason" rows="3" placeholder="${hourMode ? "The customer asked for a later hour" : "The customer asked us to stop"}">${esc(overrideReason)}</textarea></label><div class="dialog-actions">${button("Apply the change", "override", "secondary")}</div>${reviewNote ? `<p class="review-note">${esc(reviewNote)}</p>` : ""}</div></section>`;
+  const change = `<div class="review-change"><strong>Change one line</strong><p class="about">An empty reason leaves the card as it is.</p><label class="field">What to change<select id="override-line"><option value="reach" ${hourMode ? "selected" : ""}>The hour they are called</option><option value="do" ${hourMode ? "" : "selected"}>Hold the file</option></select></label><label class="field">${hourMode ? "New hour" : "Confirmation"}<input id="override-value" value="${esc(overrideValue)}" placeholder="${hourMode ? "19:00" : "hold"}" aria-label="${hourMode ? "New hour" : "Type hold"}"></label><p class="about">${hourMode ? "Use 17:00, 18:00, 19:00, or 20:00. The collector on that shift is chosen again." : "Type the word hold. The call, the email, and the SMS stop, and the file leaves the collector."}</p><label class="field">Reason<textarea id="override-reason" rows="2" placeholder="${hourMode ? "The customer asked for a later hour" : "The customer asked us to stop"}">${esc(overrideReason)}</textarea></label><div class="dialog-actions">${button("Apply the change", "override", "secondary")}</div>${reviewNote ? `<p class="review-note">${esc(reviewNote)}</p>` : ""}</div>`;
+  return `<section class="panel review-panel"><div class="review-accept"><div><strong>Keep this card</strong><p>Accept stores it. Nothing is dialed.</p></div><div class="review-actions">${kept}${button(reviewOpen ? "Hide the change" : "Change one line", "reveal", "secondary", 'data-panel="review"')}</div></div>${reviewOpen ? change : ""}</section>`;
 }
 
 function openingPage(item) {
@@ -497,13 +598,19 @@ function workspace() {
   const item = fileById(selected) || {};
   if (opening || !decision) return openingPage(item);
   const canAccept = decision.status === "composed" || decision.status === "replaced";
-  return `${profileHead(item, true)}<div class="case-stack"><section class="panel">${nextStep(decision)}</section>${dashBody(decision)}${reviewPanel(canAccept)}${fileAsk()}</div>`;
+  return `${profileHead(item, true)}<div class="case-stack"><section class="panel case-hero">${nextStep(decision)}</section>${dashBody(decision)}${reviewPanel(canAccept)}${fileAsk()}</div>`;
 }
 
 
 function fullCard(item) {
   if (decision && item.golden_id === decision.golden_id) return { ...item, ...decision, status: decision.status || item.status };
   return item;
+}
+
+function cardBrief(card, id) {
+  const open = cardOpen === id;
+  const lines = open ? nextStep(card).replace(`<p class="sentence">${esc(card.title || "No sentence yet")}</p>`, "") : "";
+  return `<p class="sentence">${esc(card.title || "No sentence yet")}</p>${lines}<button type="button" class="text-toggle" data-action="card-more" data-id="${esc(id)}">${open ? "Hide the lines" : "Show what to do"}</button>`;
 }
 
 function work() {
@@ -514,12 +621,12 @@ function work() {
     accepted
       .map(
         (item) =>
-          `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow">${esc(labelFor(item))}</div><h2>${esc(item.golden_id)}</h2></div>${pill(textFor(item), toneFor(item))}</div>${nextStep(item)}<div class="work-actions">${button("View context", "open", "secondary", `data-id="${esc(item.golden_id)}"`)}${button("Record interaction", "record", "primary", `data-id="${esc(item.golden_id)}"`)}</div></article>`,
+          `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow id-line" title="${esc(item.golden_id)}">${esc(item.golden_id)}</div><h2>${esc(labelFor(item))}</h2></div>${pill(textFor(item), toneFor(item))}</div>${cardBrief(item, item.golden_id)}<div class="work-actions">${button("View context", "open", "secondary", `data-id="${esc(item.golden_id)}"`)}${button("Record interaction", "record", "primary", `data-id="${esc(item.golden_id)}"`)}</div></article>`,
       )
       .join("")
   }${
     showCurrent
-      ? `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow">${esc(field("Case") || current.golden_id)}</div><h2>The open file</h2></div>${pill(textFor(current), toneFor(current))}</div><p>This is the card on the book right now.</p>${nextStep(current)}<div class="work-actions">${button("View context", "open", "secondary", `data-id="${esc(current.golden_id)}"`)}${current.status === "accepted" ? "" : button("Record interaction", "record", "primary", `data-id="${esc(current.golden_id)}"`)}</div></article>`
+      ? `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow id-line" title="${esc(current.golden_id)}">${esc(current.golden_id)}</div><h2>${esc(field("Case") || "The open file")}</h2></div>${pill(textFor(current), toneFor(current))}</div>${cardBrief(current, current.golden_id)}<div class="work-actions">${button("View context", "open", "secondary", `data-id="${esc(current.golden_id)}"`)}${current.status === "accepted" ? "" : button("Record interaction", "record", "primary", `data-id="${esc(current.golden_id)}"`)}</div></article>`
       : ""
   }${
     !accepted.length && !showCurrent
@@ -535,7 +642,7 @@ function outcomes() {
       ? `<section class="work-list">${list
           .map(
             (item) =>
-              `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow">${esc(labelFor(fileById(item.golden_id) || item))}</div><h2>${esc(item.golden_id)}</h2></div>${pill(textFor(item), toneFor(item))}</div>${nextStep(item)}<p class="muted">Pending / not yet measured. A call or a message is not a recovered balance.</p><div class="work-actions">${button("Open the file " + icon("arrow", 16), "open", "secondary", `data-id="${esc(item.golden_id)}"`)}</div></article>`,
+              `<article class="panel work-card"><div class="panel-heading"><div><div class="eyebrow id-line" title="${esc(item.golden_id)}">${esc(item.golden_id)}</div><h2>${esc(labelFor(fileById(item.golden_id) || item))}</h2></div>${pill(textFor(item), toneFor(item))}</div>${cardBrief(item, "outcome-" + item.golden_id)}<p class="muted">Pending. A call is not a recovered balance.</p><div class="work-actions">${button("Open the file " + icon("arrow", 16), "open", "secondary", `data-id="${esc(item.golden_id)}"`)}</div></article>`,
           )
           .join("")}</section>`
       : `<section class="panel"><div class="empty-state">${icon("chart", 40)}<h2>No sentence has been stored yet.</h2><p>Accept a card, or record what you heard, and the next item appears here.</p></div></section>`
@@ -597,6 +704,11 @@ async function onClick(e) {
   const act = el.dataset.action;
   e.preventDefault();
   try {
+    if (act === "rail") {
+      railOpen = !railOpen;
+      render();
+      return;
+    }
     if (act === "nav") {
       openToken += 1;
       opening = false;
@@ -606,7 +718,9 @@ async function onClick(e) {
       window.scrollTo(0, 0);
     }
     if (act === "open") {
-      tab = "next";
+      tab = "";
+      reviewOpen = false;
+      askOpen = false;
       await beginOpen(el.dataset.id);
       return;
     }
@@ -624,12 +738,32 @@ async function onClick(e) {
       tab = tab === el.dataset.tab ? "" : el.dataset.tab;
       render();
     }
+    if (act === "row-more") {
+      const id = el.dataset.id;
+      if (rowOpen.has(id)) rowOpen.delete(id);
+      else rowOpen.add(id);
+      render();
+    }
+    if (act === "card-more") {
+      cardOpen = cardOpen === el.dataset.id ? "" : el.dataset.id;
+      render();
+    }
+    if (act === "reveal") {
+      const panel = el.dataset.panel;
+      if (panel === "review") reviewOpen = !reviewOpen;
+      if (panel === "ask") askOpen = !askOpen;
+      if (panel === "sql") showSql = !showSql;
+      if (panel === "rows") showRows = !showRows;
+      render();
+    }
     if (act === "evidence") evidence();
     if (act === "peers") peers();
     if (act === "close") closeDialog();
     if (act === "ask" || act === "ask-example") {
       const question = act === "ask-example" ? el.dataset.q || "" : $("#ask-q")?.value || "";
       asked = { question, answer: "", columns: [], rows: [] };
+      showSql = false;
+      showRows = false;
       asking = true;
       render();
       try {

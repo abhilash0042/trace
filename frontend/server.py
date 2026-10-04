@@ -24,7 +24,7 @@ from layer4.load import RPC_SQL, load_context
 from layer4.policy import ATTEMPT_QUOTE, ATTEMPT_SOURCE, attempt_cap
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES = Path(__file__).resolve().parent / "templates"
+FRONTEND = Path(__file__).resolve().parent
 PORT = 8770
 
 COST_SQL = """
@@ -486,7 +486,15 @@ class Desk(BaseHTTPRequestHandler):
             self._json(decision_payload())
             return
         if path in ("/", "/ask", "/next"):
-            self._file(TEMPLATES / "desk.html", "text/html; charset=utf-8")
+            self._file(FRONTEND / "index.html", "text/html; charset=utf-8")
+            return
+        assets = {
+            "/src/app.js": "text/javascript; charset=utf-8",
+            "/src/model.js": "text/javascript; charset=utf-8",
+            "/src/styles.css": "text/css; charset=utf-8",
+        }
+        if path in assets:
+            self._file(FRONTEND / path.lstrip("/"), assets[path])
             return
         self.send_error(404)
 

@@ -100,7 +100,6 @@ export async function startLive() {
     decision = payload;
     opened.set(payload.golden_id, payload);
     selected = payload.golden_id;
-    await loadWork();
     const hash = location.hash.replace(/^#/, "");
     if (hash === "work" || hash === "outcomes" || hash === "queue" || hash === "ask") page = hash;
     if (hash === "customer") page = "customer";
@@ -119,6 +118,8 @@ export async function startLive() {
     });
     bound = true;
   }
+  if (page === "customer") render();
+  await loadWork();
   render();
   return true;
 }

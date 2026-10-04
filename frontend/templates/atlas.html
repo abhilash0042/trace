@@ -229,7 +229,7 @@
       }
     }
     document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => mount(b.dataset.tab));
-    mount("ask");
+    TRACE.pull(function () { mount("ask"); });
     boot();
   </script>
 </body>

@@ -30,13 +30,18 @@ def terms(program: dict) -> dict:
 
 
 def current_version(programs: list[dict], program_id: str, as_of: date = AS_OF) -> dict | None:
+    """The covering version with the latest start. List order does not choose it."""
     chosen = None
+    chosen_start = date.min
     for program in programs:
         if program["program_id"] != program_id:
             continue
         if not _covers(program, as_of):
             continue
-        chosen = program
+        start = _date(program.get("effective_from")) or date.min
+        if chosen is None or start >= chosen_start:
+            chosen = program
+            chosen_start = start
     return chosen
 
 
@@ -69,9 +74,12 @@ def evaluate(program: dict, facts: dict, as_of: date = AS_OF) -> tuple[str, str]
         return "ineligible", "insolvency"
     if program.get("excludes_broken_plan_90d") and facts.get("broken_plan_90d"):
         return "ineligible", "broken_plan_90d"
-    if program.get("requires_income_evidence") and facts.get("income_evidence") != "known":
+    late_payroll = facts.get("late_payroll") is True and program.get("program_id") == "HP-LOAN-RED3"
+    if program.get("requires_income_evidence") and facts.get("income_evidence") != "known" and not late_payroll:
         return "ineligible", "insufficient_evidence"
     level = facts.get("hardship_level")
+    if level is None and late_payroll:
+        level = "possible"
     if level is None:
         return "ineligible", "insufficient_evidence"
     if LEVELS.get(str(level), -1) < LEVELS.get(str(program.get("min_hardship_level")), 99):
@@ -88,9 +96,9 @@ def best_offer(programs: list[dict], facts: dict, as_of: date = AS_OF) -> dict |
         status, _reason = evaluate(program, facts, as_of)
         if status == "eligible":
             eligible.append(program)
-    for program in eligible:
-        if program["program_id"] == "HP-LOAN-RED3":
-            return program
+    red3 = current_version(eligible, "HP-LOAN-RED3", as_of)
+    if red3 is not None:
+        return red3
     return eligible[0] if eligible else None
 
 

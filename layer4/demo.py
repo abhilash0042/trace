@@ -12,7 +12,7 @@ from layer3.text_score import score_labels
 from layer3.voice import measure_voice
 from layer4.accept import DecisionStore
 from layer4.card import assemble
-from layer4.load import load_context, open_release, rpc_hours
+from layer4.load import load_context, open_release, rpc_hours, select_workable_golden_id
 
 ROOT = Path(__file__).resolve().parents[1]
 LIVE_JS = ROOT / "frontend" / "templates" / "live_decision.js"
@@ -116,30 +116,10 @@ def _quebec(con) -> None:
 
 
 def _demo_id(con) -> str:
-    con.execute("CREATE TEMP TABLE IF NOT EXISTS qc_ids(golden_id VARCHAR)")
-    found = con.execute(
-        f"""
-        SELECT c.golden_id
-        FROM qc_ids q
-        JOIN gold.c360_customer c ON c.golden_id = q.golden_id
-        JOIN read_parquet('{(FEATURE_DIR / "person_current.parquet").as_posix()}') f
-          ON f.golden_id = c.golden_id
-        WHERE c.identity_status = 'crm_anchored'
-          AND c.cease_contact IS NOT TRUE
-          AND c.deceased IS NOT TRUE
-          AND c.bankruptcy IS NOT TRUE
-          AND c.consumer_proposal IS NOT TRUE
-          AND c.worst_open_case_id IS NOT NULL
-          AND c.time_zone_status = 'known'
-          AND f.promise_break_count_prior BETWEEN 1 AND 2
-          AND coalesce(f.outbound_attempts_7d, 0) < 3
-        ORDER BY c.golden_id
-        LIMIT 1
-        """
-    ).fetchone()
-    if found is None:
-        raise SystemExit("no workable Quebec file with one or two broken promises")
-    return found[0]
+    try:
+        return select_workable_golden_id(con)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 def _ceased_id(con) -> str:

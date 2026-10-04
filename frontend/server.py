@@ -18,31 +18,22 @@ from urllib.parse import urlparse
 
 from layer2.answer import answer_question
 from layer2.connect import AS_OF, DATA, connect
-from layer4.card import assemble
+from layer4.accept import DecisionStore
+from layer4.card import assemble, override, plate_fields, preview_outcome
 from layer4.eligibility import current_version, evaluate
-from layer4.load import RPC_SQL, load_context
-from layer4.policy import ATTEMPT_QUOTE, ATTEMPT_SOURCE, attempt_cap
+from layer4.load import load_context, select_workable_golden_id
+from layer4.quote import answer_from_card
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 PORT = 8770
 
-COST_SQL = """
-SELECT coalesce(channel_v2, channel) AS channel,
-       round(sum(contact_cost_cad) / count(*), 2) AS cost_per_contact_cad,
-       count(*) AS contacts
-FROM contact_history
-WHERE coalesce(system_event_type, '') = ''
-  AND direction = 'outbound'
-  AND contact_ts_local >= TIMESTAMP '2026-09-01'
-  AND contact_ts_local < TIMESTAMP '2026-09-28'
-GROUP BY 1
-ORDER BY 1
-""".strip()
-
 _LOCK = threading.Lock()
 _CON = None
 _DECISION = None
+_CTX = None
+_CARD = None
+_STORE = None
 
 
 def _plain(value):
@@ -52,6 +43,20 @@ def _plain(value):
 
 
 def ask(question: str) -> dict:
+    if _CARD is not None:
+        quoted = answer_from_card(question, _CARD)
+        if quoted is not None:
+            return {
+                "question": question,
+                "answer": quoted,
+                "refused": False,
+                "sql": "",
+                "source": "Stored collector card",
+                "columns": [],
+                "rows": [],
+                "row_count": 0,
+                "shown": 0,
+            }
     with _LOCK:
         result = answer_question(_CON, question)
     text = (result.sql_or_sources or "").strip()
@@ -70,37 +75,8 @@ def ask(question: str) -> dict:
 
 
 def _select_golden_id(con) -> str:
-    """First open Quebec file the card rules can still call."""
-    row = con.execute(
-        f"""
-        SELECT c.golden_id
-        FROM gold.c360_customer c
-        JOIN gold.case_registry k ON k.case_id = c.worst_open_case_id
-        WHERE c.identity_status = 'crm_anchored'
-          AND c.province_code = 'QC'
-          AND coalesce(c.cease_contact, false) = false
-          AND coalesce(c.deceased, false) = false
-          AND coalesce(c.bankruptcy, false) = false
-          AND coalesce(c.consumer_proposal, false) = false
-          AND c.worst_open_case_id IS NOT NULL
-          AND c.time_zone_status = 'known'
-          AND k.dpd >= 60
-          AND (k.outcome IS NULL OR k.outcome = '')
-          AND coalesce(c.attempts_7d, 0) < {attempt_cap()}
-          AND (
-            SELECT count(*)
-            FROM gold.promise_event p
-            WHERE p.golden_id = c.golden_id
-              AND p.status = 'broken'
-              AND p.resolution_date <= DATE '{AS_OF}'
-          ) BETWEEN 1 AND 2
-        ORDER BY c.golden_id
-        LIMIT 1
-        """
-    ).fetchone()
-    if row is None:
-        raise RuntimeError("No open file matched the next-step query")
-    return row[0]
+    """The same workable file the demo publishes."""
+    return select_workable_golden_id(con)
 
 
 def _file_row(con, golden_id: str) -> dict:
@@ -148,12 +124,6 @@ def _agent_name(con, agent_id: str) -> str:
     return "" if row is None or row[0] is None else str(row[0])
 
 
-def _costs() -> list[dict]:
-    cursor = _CON.execute(COST_SQL)
-    columns = [item[0] for item in cursor.description]
-    return [dict(zip(columns, [_plain(cell) for cell in row])) for row in cursor.fetchall()]
-
-
 def decision_payload() -> dict:
     return _DECISION
 
@@ -163,9 +133,6 @@ def _build_decision() -> dict:
     ctx = load_context(_CON, golden_id)
     card = assemble(ctx)
     file_row = _file_row(_CON, golden_id)
-    hours = ctx.get("rpc_hours") or []
-    hour = card["stored"].get("hour")
-    picked = next((item for item in hours if hour is not None and int(item["hour"]) == int(hour)), None)
     agent = None
     collector = card["stored"].get("collector_id")
     if collector:
@@ -173,40 +140,43 @@ def _build_decision() -> dict:
         if agent is not None:
             agent = dict(agent)
             agent["name"] = _agent_name(_CON, collector)
-    return _brief(golden_id, ctx, card, file_row, agent, picked, hours, _costs())
+    return _publish(ctx, card, _brief(golden_id, ctx, card, file_row, agent))
 
 
-def _brief(golden_id, ctx, card, file_row, agent, picked, hours, costs) -> dict:
+def _publish(ctx: dict, card: dict, payload: dict) -> dict:
+    global _CTX, _CARD, _DECISION
+    _CTX = ctx
+    _CARD = card
+    _DECISION = payload
+    if _STORE is not None:
+        _STORE.remember(card, "composed")
+    return payload
+
+
+def _brief(golden_id, ctx, card, file_row, agent) -> dict:
     cap = ctx["attempt_cap"]
     used = file_row["attempts_7d"]
     features = ctx["features"]
     as_of = date.fromisoformat(AS_OF)
     window_start = as_of - timedelta(days=6)
     book = _long_date(as_of)
-    phone = _phone(file_row["phone_type"])
     spoken = _spoken(hour) if (hour := card["stored"].get("hour")) is not None else ""
-    kind = card["stored"].get("action_kind")
-    if kind == "call" and agent:
-        headline = f"Call their {phone} at {spoken}. You keep this file."
-    elif kind == "call":
-        headline = f"Call their {phone} at {spoken}. No collector is free, so the file waits."
-    else:
-        headline = card["title"]
+    visible = plate_fields(card)
     return {
         "golden_id": golden_id,
         "book_date": book,
-        "headline": headline,
-        "action": card["do"],
-        "policy": f"{ATTEMPT_SOURCE}. {ATTEMPT_QUOTE}",
+        "headline": visible["title"],
+        "action": visible["do"],
+        "do": visible["do"],
+        "reach": visible["reach"],
+        "you": visible["you"],
+        "title": visible["title"],
+        "policy": visible["policy"],
         "situation": _situation(file_row, features, cap, book, window_start, as_of),
-        "why": _why_lines(ctx, file_row, picked, spoken, used, cap, agent),
-        "branches": _plain_branches(card["branches"], file_row["preferred_channel"], used, cap),
+        "why": [visible["why"], visible["rules"], _plan_line(ctx)],
+        "branches": visible["branches"],
         "desk": _desk(agent, file_row, spoken, book),
         "hour": hour,
-        "hours": hours,
-        "costs": costs,
-        "rpc_sql": RPC_SQL,
-        "cost_sql": COST_SQL,
         "words": _words(),
         "sources": [
             "Amounts, language, province, attempts, and the case id are read from gold.c360_customer.",
@@ -214,7 +184,7 @@ def _brief(golden_id, ctx, card, file_row, agent, picked, hours, costs) -> dict:
             "Broken promises are counted from gold.promise_event.",
             "Preferred channel and phone type are read from customers.csv through the CRM identity map. The phone number itself is not shown.",
             "The collector name, shift, languages, and case load are read from agents.csv and agent_shifts.csv for this book date.",
-            "The hour table and the cost table are the SQL shown under them, run on contact_history.",
+            "The reach hour is the top September evening right-party hour. That rate is not printed on the card.",
         ],
     }
 
@@ -251,55 +221,6 @@ def _situation(file_row, features, cap, book, window_start, as_of) -> list[dict]
     return [{"label": label, "value": value, "note": note} for label, value, note in rows]
 
 
-def _why_lines(ctx, file_row, picked, spoken, used, cap, agent) -> list[str]:
-    owed = _money(file_row["past_due_cad"], "CAD") or "no Canadian amount"
-    lines = [
-        (
-            f"Case {file_row['case_id']} is open. It is {_blank(file_row['case_dpd'])} days late, "
-            f"and {owed} is unpaid."
-        )
-    ]
-    if file_row["customer_dpd"] is None:
-        lines.append("The days-late figure on the customer record is blank, so the screen does not show it as zero.")
-    breaks = ctx["features"].get("promise_break_count_prior")
-    plans = file_row["active_plans"]
-    lines.append(
-        f"They have broken {_blank(breaks)} payment promises on or before this date. "
-        f"Active payment plans on the file: {_blank(plans)}."
-    )
-    lines.append(_plan_line(ctx))
-    prefer = _channel(file_row["preferred_channel"])
-    this_call = "unknown" if used is None else int(used) + 1
-    prefer_line = (
-        f"They asked to be reached by {prefer}. "
-        f"{_blank(used)} of {cap} allowed calls are already used, so this is call {this_call} of {cap}. "
-        f"Place it at {spoken}."
-    )
-    if str(file_row["preferred_channel"] or "").lower() == "email":
-        prefer_line += " If nobody answers, stop calling and send the email they asked for."
-    elif str(file_row["preferred_channel"] or "").lower() == "sms":
-        prefer_line += " If they ask for a text during the call, finish the call, then switch. Do not open a new payment promise."
-    else:
-        prefer_line += " If nobody answers, stop calling and send email."
-    lines.append(prefer_line)
-    if picked:
-        lines.append(
-            f"{spoken} is the hour, among September outbound calls, when the bank most often reached the customer themselves: "
-            f"{picked['rate']}% of {picked['attempts']:,} calls."
-        )
-    if ctx.get("call_outage"):
-        lines.append(ctx.get("capacity_note") or "Call capacity is marked in outage on this date.")
-    else:
-        lines.append("The phone channel is open on this date. You place the call yourself. It is not sent to the automatic dialer.")
-    if agent:
-        lines.append(
-            f"They speak {_language(file_row['language'])}. "
-            f"{agent.get('name') or agent['agent_id']} speaks {_language_list(agent['languages'])}. "
-            f"The shift covers {spoken}."
-        )
-    return lines
-
-
 def _plan_line(ctx) -> str:
     program = current_version(ctx["programs"], "HP-LOAN-RED3")
     facts = ctx["hardship_facts"]
@@ -330,31 +251,6 @@ def _plan_line(ctx) -> str:
     if reason == "broken_plan_90d":
         return "A smaller payment is not offered on this card. A plan was already broken in the last 90 days."
     return "A smaller payment is not offered on this card. The programme check did not pass."
-
-
-def _plain_branches(branches, preferred, used, cap) -> list[dict]:
-    this_call = "unknown" if used is None else int(used) + 1
-    rows = []
-    for branch in branches:
-        key = branch.get("if") or ""
-        if key.startswith("No answer, and this was the last"):
-            then = f"This is call {this_call} of {cap}, the last one this week. Stop calling and send email."
-            if str(preferred or "").lower() == "email":
-                then += " That is the channel they asked for."
-            rows.append({"when": "If nobody answers", "then": then})
-        elif key.startswith("No answer"):
-            rows.append({"when": "If nobody answers", "then": "Call again at the next evening hour. Keep the same collector if they are still on shift."})
-        elif key.startswith("Hours cut"):
-            rows.append({"when": "If they say hours were cut, or money is tight", "then": "Write that down. Do not ask for the full amount first."})
-        elif key.startswith("Consumer proposal"):
-            rows.append({"when": "If they say stop, or a proposal or bankruptcy has been filed", "then": "Stop. Do not email, text, or try another number. Leave the file with the insolvency queue."})
-        elif key.startswith("Customer asks"):
-            rows.append({"when": "If they ask for a different channel", "then": "Finish this call, then switch. Do not open a new payment promise."})
-        elif key.startswith("Wrong person"):
-            rows.append({"when": "If you reach the wrong person, or they refuse the call", "then": "Do not argue. Do not call again today."})
-        else:
-            rows.append({"when": key, "then": branch.get("title") or ""})
-    return rows
 
 
 def _desk(agent, file_row, spoken, book) -> list[dict]:
@@ -476,6 +372,68 @@ def _clock(value) -> str:
     return text[:5] if len(text) >= 5 else text
 
 
+def accept_decision() -> dict:
+    if _CARD is None or _STORE is None:
+        return {"error": "No card is composed."}
+    result = _STORE.accept(_CARD)
+    title = _CARD["title"]
+    return {
+        "changed": True,
+        "status": result.get("status"),
+        "message": "Accepted. This card is not on the dialer.",
+        "title": title,
+        **plate_fields(_CARD),
+    }
+
+
+def override_decision(body: dict) -> dict:
+    if _CARD is None or _CTX is None or _STORE is None:
+        return {"error": "No card is composed."}
+    reason = str(body.get("reason") or "")
+    if not reason.strip():
+        return {"changed": False, "message": "A reason is required. The card did not change.", "title": _CARD["title"]}
+    line = str(body.get("line") or "reach")
+    value = str(body.get("value") or "")
+    if line == "reach" and not value.strip():
+        return {"changed": False, "message": "The reach line needs an hour. The card did not change.", "title": _CARD["title"]}
+    updated = override(_CARD, _CTX, line, value, reason)
+    if updated is _CARD:
+        return {"changed": False, "message": "A reason is required. The card did not change.", "title": _CARD["title"]}
+    _publish(_CTX, updated, _brief_from_current(updated))
+    _STORE.remember(updated, "replaced")
+    return {
+        "changed": True,
+        "message": updated["reach"] or updated["title"],
+        **plate_fields(updated),
+    }
+
+
+def outcome_decision(body: dict) -> dict:
+    global _CTX
+    if _CTX is None or _STORE is None:
+        return {"error": "No card is composed."}
+    heard = str(body.get("heard") or "")
+    updated, moved = preview_outcome(_CTX, heard)
+    if _CARD is not None:
+        updated["stored"]["previous_title"] = _CARD.get("title")
+    _CTX = moved
+    _publish(_CTX, updated, _brief_from_current(updated))
+    _STORE.remember(updated, "replaced")
+    return {"changed": True, "message": updated["title"], **plate_fields(updated)}
+
+
+def _brief_from_current(card: dict) -> dict:
+    payload = dict(_DECISION or {})
+    visible = plate_fields(card)
+    payload.update(visible)
+    payload["headline"] = visible["title"]
+    payload["action"] = visible["do"]
+    payload["why"] = [visible["why"], visible["rules"], _plan_line(_CTX)]
+    payload["branches"] = visible["branches"]
+    payload["hour"] = card["stored"].get("hour")
+    return payload
+
+
 class Desk(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
@@ -488,21 +446,34 @@ class Desk(BaseHTTPRequestHandler):
         if path in ("/", "/ask", "/next"):
             self._file(TEMPLATES / "desk.html", "text/html; charset=utf-8")
             return
+        if self._static(path):
+            return
         self.send_error(404)
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/decision/accept":
+            self._json(accept_decision())
+            return
+        if path == "/api/decision/override":
+            body = self._body()
+            if body is None:
+                return
+            self._json(override_decision(body))
+            return
+        if path == "/api/decision/outcome":
+            body = self._body()
+            if body is None:
+                return
+            self._json(outcome_decision(body))
+            return
         if path != "/api/ask":
             self.send_error(404)
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length) if length else b"{}"
-        try:
-            body = json.loads(raw.decode("utf-8"))
-            question = str(body.get("question") or "").strip()
-        except json.JSONDecodeError:
-            self._json({"error": "The question was not readable."}, 400)
+        body = self._body()
+        if body is None:
             return
+        question = str(body.get("question") or "").strip()
         if not question:
             self._json({"error": "Type a question."}, 400)
             return
@@ -510,6 +481,32 @@ class Desk(BaseHTTPRequestHandler):
             self._json(ask(question))
         except Exception as exc:
             self._json({"error": str(exc)}, 500)
+
+    def _body(self) -> dict | None:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except json.JSONDecodeError:
+            self._json({"error": "The request was not readable."}, 400)
+            return None
+        if not isinstance(body, dict):
+            self._json({"error": "The request was not readable."}, 400)
+            return None
+        return body
+
+    def _static(self, path: str) -> bool:
+        name = path.lstrip("/")
+        if not name or ".." in name or "/" in name:
+            return False
+        candidate = (TEMPLATES / name).resolve()
+        if candidate.parent != TEMPLATES.resolve() or candidate.suffix not in {".html", ".js"}:
+            return False
+        if not candidate.is_file():
+            return False
+        kind = "text/html; charset=utf-8" if candidate.suffix == ".html" else "text/javascript; charset=utf-8"
+        self._file(candidate, kind)
+        return True
 
     def _json(self, payload, status=200):
         data = json.dumps(payload, ensure_ascii=True).encode("utf-8")
@@ -529,8 +526,9 @@ class Desk(BaseHTTPRequestHandler):
 
 
 def main():
-    global _CON, _DECISION
+    global _CON, _DECISION, _STORE
     _CON = connect()
+    _STORE = DecisionStore(ROOT / "out" / "features" / "feature_set_v1" / "store")
     _DECISION = _build_decision()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Desk)
     print(f"desk http://127.0.0.1:{PORT}/", flush=True)

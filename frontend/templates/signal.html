@@ -142,7 +142,7 @@
       }
     }
     document.querySelectorAll("nav.side button").forEach((b) => b.onclick = () => mount(b.dataset.tab));
-    mount("ask");
+    TRACE.pull(function () { mount("ask"); });
   </script>
 </body>
 </html>

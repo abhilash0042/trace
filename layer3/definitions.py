@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from layer3.contracts import load_registry
 
 AS_OF = "2026-09-28"
@@ -9,21 +11,42 @@ DEFINITION_VERSION = "feature_set_v1"
 RELEASE_ID = "layer1-asof-2026-09-28-r2"
 
 VALUE_COLUMNS = [row["name"] for row in load_registry()["features"]]
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_ALIAS = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def prior_break_predicate(alias: str, as_of: str, exclude_promise_id: str | None = None) -> str:
+    """Broken promises resolved on or before as-of. The promise being decided is excluded.
+
+    The Layer 2 exam rate on raw promises is a different population. The wait rule,
+    the feature file, and the live-file selector all use this predicate.
+    """
+    if not _ALIAS.fullmatch(alias):
+        raise ValueError(alias)
+    if not _DATE.fullmatch(as_of):
+        raise ValueError(as_of)
+    excluded = ""
+    if exclude_promise_id:
+        safe = exclude_promise_id.replace("'", "''")
+        excluded = f" AND {alias}.promise_id <> '{safe}'"
+    return (
+        f"{alias}.status = 'broken'"
+        f" AND {alias}.resolution_date IS NOT NULL"
+        f" AND {alias}.resolution_date <= DATE '{as_of}'"
+        f"{excluded}"
+    )
 
 
 def feature_select(as_of: str, exclude_promise_id: str | None) -> str:
     """One SQL statement. Publish and the single-id call both use it."""
-    excluded = "FALSE" if not exclude_promise_id else "promise_id = '" + exclude_promise_id.replace("'", "''") + "'"
+    breaks = prior_break_predicate("p", as_of, exclude_promise_id)
     names = ", ".join(f"v.{name}" for name in VALUE_COLUMNS)
     coverage = ", ".join(f"v.{name}_coverage" for name in VALUE_COLUMNS)
     return f"""
     WITH breaks AS (
-      SELECT golden_id, count(*) AS promise_break_count_prior
-      FROM gold.promise_event
-      WHERE status = 'broken'
-        AND resolution_date IS NOT NULL
-        AND resolution_date <= DATE '{as_of}'
-        AND NOT ({excluded})
+      SELECT p.golden_id, count(*) AS promise_break_count_prior
+      FROM gold.promise_event p
+      WHERE {breaks}
       GROUP BY 1
     ),
     opens AS (

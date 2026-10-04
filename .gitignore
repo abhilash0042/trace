@@ -22,3 +22,5 @@ scripts/schema_brief.txt
 
 # One-off local exports
 Maple_Collections_Full_Data_Analysis.docx
+
+.env

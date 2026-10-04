@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 from layer2.connect import AS_OF, DATA, connect
-from layer3.definitions import DEFINITION_VERSION, RELEASE_ID, compute_features
+from layer2.gold import province_expr
+from layer3.definitions import DEFINITION_VERSION, RELEASE_ID, compute_features, prior_break_predicate
 from layer4.policy import attempt_cap
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +48,11 @@ def load_context(con, golden_id: str, *, exclude_promise_id: str | None = None) 
         "programs": programs,
         "hardship_facts": hardship_facts,
         "rpc_hours": rpc_hours(con),
+        "reach_scores": _reach_scores(con, golden_id),
+        "bank_scores": _bank_scores(con, golden_id, features["values"].get("worst_open_case_id")),
+        "preferred_window": _preferred_window(con, golden_id),
+        "promise_state": _promise_state(con, golden_id),
+        "last_call": _last_call(con, features["values"].get("worst_open_case_id")),
         "agents": _agents(con, features["values"].get("worst_open_case_id")),
         "preferred_language": person[0] if person else None,
         "needs_certification": _needs_certification(con, golden_id),
@@ -78,6 +84,99 @@ ORDER BY 1
 """.strip()
 
 
+def _bank_scores(con, golden_id: str, case_id: str | None) -> dict:
+    """The bank's scores, kept where they beat a model we can train honestly.
+
+    ptp_break scores 0.71; our version only beats it with the promise amount, and promises
+    recorded at exactly the overdue balance are kept 98% of the time. self_cure separates
+    customers who pay with no contact at all.
+    """
+    path = (DATA / "model_scores.csv").as_posix()
+    row = con.execute(
+        "SELECT source_key FROM gold.identity_map WHERE golden_id = ? AND source_system = 'CRM' LIMIT 1",
+        [golden_id],
+    ).fetchone()
+    cust = row[0] if row else None
+    out = {}
+    if cust:
+        found = con.execute(
+            f"""
+            SELECT score_band FROM (
+                SELECT score_band, score_date
+                FROM read_csv_auto('{path}', header=true)
+                WHERE model_name = 'ptp_break' AND crm_customer_id = ?
+            ) ORDER BY score_date DESC LIMIT 1
+            """,
+            [cust],
+        ).fetchone()
+        if found:
+            out["ptp_break_band"] = found[0]
+    if case_id:
+        found = con.execute(
+            f"""
+            SELECT score_band FROM (
+                SELECT score_band, score_date
+                FROM read_csv_auto('{path}', header=true)
+                WHERE model_name = 'self_cure' AND case_id = ?
+            ) ORDER BY score_date DESC LIMIT 1
+            """,
+            [case_id],
+        ).fetchone()
+        if found:
+            out["self_cure_band"] = found[0]
+    return out
+
+
+def _preferred_window(con, golden_id: str) -> dict | None:
+    """The hours the customer asked to be contacted. Two thirds of customers have one."""
+    path = (DATA / "customers.csv").as_posix()
+    row = con.execute(
+        f"""
+        SELECT c.preferred_contact_window_start, c.preferred_contact_window_end
+        FROM gold.identity_map m
+        JOIN read_csv_auto('{path}', header=true) c ON c.crm_customer_id = m.source_key
+        WHERE m.golden_id = ? AND m.source_system = 'CRM'
+        LIMIT 1
+        """,
+        [golden_id],
+    ).fetchone()
+    if row is None or row[0] is None or row[1] is None:
+        return None
+    return {"start": row[0].hour, "end": row[1].hour}
+
+
+def _promise_state(con, golden_id: str) -> dict:
+    """What is open today. A due date still ahead is a reminder; a broken promise is a call."""
+    path = (DATA / "promises_to_pay.csv").as_posix()
+    row = con.execute(
+        f"""
+        SELECT count(*) AS open_ahead, min(try_cast(p.ptp_due_date AS DATE)) AS next_due
+        FROM gold.identity_map m
+        JOIN read_csv_auto('{path}', header=true) p ON p.crm_customer_id = m.source_key
+        WHERE m.golden_id = ? AND m.source_system = 'CRM'
+          AND p.ptp_status = 'open' AND try_cast(p.ptp_due_date AS DATE) >= DATE '{AS_OF}'
+        """,
+        [golden_id],
+    ).fetchone()
+    return {
+        "open_ahead": int(row[0] or 0),
+        "next_due": None if row[1] is None else str(row[1]),
+    }
+
+
+def _last_call(con, case_id: str | None) -> str:
+    from layer4.brief import brief_for_case
+
+    return brief_for_case(con, case_id)
+
+
+def _reach_scores(con, golden_id: str) -> list[dict] | None:
+    """Per-hour right-party probabilities. None when no model is trained yet."""
+    from layer4.reach import score_hours
+
+    return score_hours(con, golden_id)
+
+
 def rpc_hours(con) -> list[dict]:
     rows = con.execute(RPC_SQL).fetchall()
     return [{"hour": int(hour), "rate": float(rate), "attempts": int(n)} for hour, rate, n in rows]
@@ -97,6 +196,7 @@ def _agents(con, case_id: str | None) -> list[dict]:
         f"""
         SELECT a.agent_id, a.languages, a.vulnerable_customer_certified,
                a.current_case_load, a.max_concurrent_cases, a.status,
+               a.skill_early_stage, a.skill_mid_stage, a.skill_late_stage, a.skill_hardship,
                s.shift_date, s.start_local, s.end_local, s.absence_flag
         FROM read_csv_auto('{path_shifts}', header=true) s
         JOIN read_csv_auto('{path_agents}', header=true) a ON a.agent_id = s.agent_id
@@ -106,7 +206,8 @@ def _agents(con, case_id: str | None) -> list[dict]:
     ).fetchall()
     continuity = _continuity(con, case_id)
     agents = []
-    for agent_id, languages, certified, load, capacity, _status, shift_date, start_local, end_local, absent in rows:
+    for (agent_id, languages, certified, load, capacity, _status, early, mid, late, hardship,
+         shift_date, start_local, end_local, absent) in rows:
         agents.append(
             {
                 "agent_id": agent_id,
@@ -119,6 +220,10 @@ def _agents(con, case_id: str | None) -> list[dict]:
                 "end_local": str(end_local),
                 "absent": _flag(absent),
                 "continuity": agent_id == continuity,
+                "skill_early": int(early or 0),
+                "skill_mid": int(mid or 0),
+                "skill_late": int(late or 0),
+                "skill_hardship": int(hardship or 0),
             }
         )
     return agents
@@ -174,6 +279,7 @@ def _hardship_facts(con, golden_id: str, features: dict) -> dict:
         "broken_plan_90d": _broken_90d(con, golden_id),
         "income_evidence": "unknown",
         "hardship_level": _hardship_level(con, features.get("worst_open_case_id")),
+        "late_payroll": _late_payroll(con, golden_id),
         "account_key": loan["account_key"] if loan else None,
     }
 
@@ -304,6 +410,67 @@ def _languages(raw) -> list[str]:
         if code in text:
             found.append(code)
     return found
+
+
+def workable_file_sql() -> str:
+    """The live file. The same predicate as promise_break_count_prior."""
+    pred = prior_break_predicate("p", AS_OF)
+    province = province_expr("c.province_code")
+    return f"""
+SELECT c.golden_id
+FROM gold.c360_customer c
+WHERE c.identity_status = 'crm_anchored'
+  AND {province} = 'QC'
+  AND c.cease_contact IS NOT TRUE
+  AND c.deceased IS NOT TRUE
+  AND c.bankruptcy IS NOT TRUE
+  AND c.consumer_proposal IS NOT TRUE
+  AND c.worst_open_case_id IS NOT NULL
+  AND c.time_zone_status = 'known'
+  AND (
+    SELECT count(*)
+    FROM gold.promise_event p
+    WHERE p.golden_id = c.golden_id
+      AND {pred}
+  ) BETWEEN 1 AND 2
+  AND coalesce(c.attempts_7d, 0) < {int(attempt_cap())}
+ORDER BY c.golden_id
+LIMIT 1
+""".strip()
+
+
+def select_workable_golden_id(con) -> str:
+    row = con.execute(workable_file_sql()).fetchone()
+    if row is None:
+        raise RuntimeError("No open file matched the next-step query")
+    return row[0]
+
+
+def _late_payroll(con, golden_id: str) -> bool:
+    """Payroll more than 7 days late on the chequing snapshot. A missing note is not required."""
+    path = (DATA / "deposit_accounts.csv").as_posix()
+    columns = [row[0] for row in con.execute(f"DESCRIBE SELECT * FROM read_csv_auto('{path}', header=true)").fetchall()]
+    if not {"payroll_delay_days", "payroll_deposit_flag", "snapshot_date", "product_type"} <= set(columns):
+        return False
+    id_col = next((name for name in ("account_id", "deposit_account_id") if name in columns), None)
+    if id_col is None:
+        return False
+    row = con.execute(
+        f"""
+        SELECT max(try_cast(d.payroll_delay_days AS INTEGER))
+        FROM gold.person_account_role r
+        JOIN read_csv_auto('{path}', header=true) d
+          ON cast(d.{id_col} AS VARCHAR) = cast(r.account_key AS VARCHAR)
+        WHERE r.golden_id = ?
+          AND try_cast(d.snapshot_date AS DATE) = DATE '{AS_OF}'
+          AND lower(cast(d.product_type AS VARCHAR)) = 'chequing'
+          AND lower(cast(d.payroll_deposit_flag AS VARCHAR)) IN ('true', 't', '1')
+          AND r.valid_to IS NULL
+        """,
+        [golden_id],
+    ).fetchone()
+    days = row[0] if row else None
+    return days is not None and int(days) > 7
 
 
 def open_release():

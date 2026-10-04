@@ -150,8 +150,10 @@
     } else {
       showHour(10);
     }
-    document.getElementById("decision-card").innerHTML = TRACE.plate(TRACE.decision);
-    TRACE.bindPlate();
+    TRACE.pull(function () {
+      document.getElementById("decision-card").innerHTML = TRACE.plate(TRACE.decision);
+      TRACE.bindPlate();
+    });
     TRACE.chips(document.getElementById("chips"), (key, btn) => {
       document.querySelectorAll(".chips button").forEach((x) => x.classList.remove("on"));
       btn.classList.add("on");

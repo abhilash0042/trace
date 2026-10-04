@@ -94,7 +94,7 @@ The live Quebec file was not inside the RED3 facts, so its sentence is a call, n
 - 🟢 The card shows no score and no experiment arm
 - 🟢 The 2,842-case coverage line is on the card because money is mentioned
 
-Open `http://127.0.0.1:8765/dossier.html` and Signal. Both read `frontend/templates/live_decision.js`.
+Open `http://127.0.0.1:8770/dossier.html` and the desk at `http://127.0.0.1:8770/`. Both read the stored card. The hour rate is not printed.
 
 ## Phase 9. Waiting
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from layer4.card import plate_fields
+
 
 class DecisionStore:
     def __init__(self, directory: Path):
@@ -13,18 +15,38 @@ class DecisionStore:
         self.accepted_path = self.directory / "accepted.jsonl"
         self.dispatch_path = self.directory / "simulated_dispatch.jsonl"
         self.dialer_path = self.directory / "dialer.jsonl"
+        self.current_path = self.directory / "current.json"
 
     def accept(self, card: dict, *, send: bool = True, stops_now: bool = False) -> dict:
+        key = card["stored"]["execution_key"]
+        existing = _find(self.dispatch_path, key)
+        if existing is not None:
+            self.remember(card, "accepted")
+            return existing
         record = {
-            "visible": {key: card[key] for key in ("title", "do", "reach", "you", "branches", "why", "rules", "policy")},
+            "visible": plate_fields(card),
             "stored": dict(card["stored"]),
             "status": "accepted",
         }
         _append(self.accepted_path, record)
         if not send:
             record["status"] = "accepted_unsent"
+            self.remember(card, "accepted")
             return record
-        return self.dispatch(card, stops_now=stops_now)
+        dispatched = self.dispatch(card, stops_now=stops_now)
+        self.remember(card, "accepted")
+        return dispatched
+
+    def remember(self, card: dict, status: str) -> dict:
+        """The item both rooms read. A later replace overwrites this one object."""
+        record = {"status": status, "visible": plate_fields(card), "stored": dict(card["stored"])}
+        self.current_path.write_text(json.dumps(record, ensure_ascii=True), encoding="utf-8")
+        return record
+
+    def current(self) -> dict | None:
+        if not self.current_path.exists():
+            return None
+        return json.loads(self.current_path.read_text(encoding="utf-8"))
 
     def dispatch(self, card: dict, *, stops_now: bool = False) -> dict:
         key = card["stored"]["execution_key"]

@@ -142,20 +142,24 @@
         }
         box.dataset.ready = "1";
         const why = (d.why || []).map((line) => "<p>" + esc(line) + "</p>").join("");
-        const branches = (d.branches || []).map((row) => "<div class='fact'><div>" + esc(row.when) + "</div><div>" + esc(row.then) + "</div></div>").join("");
-        const hours = (d.hours || []).map((row) => {
-          const picked = Number(row.hour) === Number(d.hour);
-          return "<tr" + (picked ? ' class="pick"' : "") + "><td>" + esc(String(row.hour).padStart(2, "0")) + ":00</td><td>" + esc(row.rate) + "%</td><td>" + esc(row.attempts) + "</td><td>" + (picked ? "Use this hour" : "") + "</td></tr>";
-        }).join("");
-        const costs = (d.costs || []).map((row) => "<tr><td>" + esc(row.channel) + "</td><td>" + esc(row.cost_per_contact_cad) + "</td><td>" + esc(row.contacts) + "</td></tr>").join("");
+        const branches = (d.branches || []).map((row) => "<div class='fact'><div>" + esc(row.if || row.when) + "</div><div>" + esc(row.title || row.then) + "</div></div>").join("");
         const words = (d.words || []).map((row) => "<div class='fact'><div>" + esc(row.term) + "</div><div>" + esc(row.means) + "</div></div>").join("");
         const sources = (d.sources || []).map((line) => "<li>" + esc(line) + "</li>").join("");
         box.innerHTML = `
           <div class="card">
             <h2>What to do</h2>
             <p class="banner">${esc(d.headline)}</p>
-            <p class="line">${esc(d.action)}</p>
+            <p class="line"><span class="k">Do this.</span> ${esc(d.do || d.action)}</p>
+            <p class="line"><span class="k">Reach them.</span> ${esc(d.reach || "No reach line.")}</p>
+            <p class="line"><span class="k">You.</span> ${esc(d.you || "")}</p>
             <p class="line muted">${esc(d.policy)}</p>
+            <form id="decide">
+              <input id="hour" type="text" placeholder="Hour, such as 09:00" />
+              <input id="reason" type="text" placeholder="Reason for an override" />
+              <button class="ask" id="acc" type="button">Accept</button>
+              <button class="ask" id="ovr" type="button">Override</button>
+            </form>
+            <p class="muted" id="toast"></p>
           </div>
           <div class="card">
             <h2>The file</h2>
@@ -175,17 +179,6 @@
             ${facts(d.desk)}
           </div>
           <div class="card">
-            <h2>Why this time</h2>
-            <p class="muted">September outbound calls. The marked hour is the one where the bank most often reached the customer.</p>
-            <table><thead><tr><th>Hour</th><th>Reached the customer</th><th>Calls</th><th></th></tr></thead><tbody>${hours}</tbody></table>
-            <h2 style="margin-top:16px">What a contact cost in September</h2>
-            <table><thead><tr><th>Channel</th><th>CAD per contact</th><th>Contacts</th></tr></thead><tbody>${costs}</tbody></table>
-            <h2 style="margin-top:16px">SQL for the hour table</h2>
-            <pre>${esc(d.rpc_sql)}</pre>
-            <h2 style="margin-top:16px">SQL for the cost table</h2>
-            <pre>${esc(d.cost_sql)}</pre>
-          </div>
-          <div class="card">
             <h2>What the words mean</h2>
             ${words}
           </div>
@@ -194,6 +187,33 @@
             <ul>${sources}</ul>
             <p class="muted">Customer id ${esc(d.golden_id)}</p>
           </div>`;
+        const toast = document.getElementById("toast");
+        const post = (path, body) => fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        }).then((response) => response.json());
+        document.getElementById("acc").onclick = () => {
+          post("/api/decision/accept", {}).then((data) => { toast.textContent = data.message || ""; });
+        };
+        document.getElementById("ovr").onclick = () => {
+          const reason = document.getElementById("reason").value;
+          if (!reason.trim()) {
+            toast.textContent = "A reason is required. The card did not change.";
+            return;
+          }
+          post("/api/decision/override", {
+            line: "reach",
+            value: document.getElementById("hour").value,
+            reason: reason
+          }).then((data) => {
+            toast.textContent = data.message || "";
+            if (data.changed) {
+              box.dataset.ready = "";
+              loadStep();
+            }
+          });
+        };
       }).catch((error) => {
         box.innerHTML = '<p class="err">' + esc(error.message) + "</p>";
       });

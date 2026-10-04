@@ -5,10 +5,13 @@ from __future__ import annotations
 import unittest
 
 from layer3.contracts import CardError, load_registry, validate_card
-from layer4.accept import DecisionStore, dispatch_from_layer2, quote_card
-from layer4.card import assemble, disclose, override
+from layer3.definitions import feature_select, prior_break_predicate
+from layer4.accept import DecisionStore, _read, dispatch_from_layer2, quote_card
+from layer4.card import apply_outcome, assemble, disclose, override, plate_fields
 from layer4.eligibility import best_offer, current_version, evaluate, terms
+from layer4.load import workable_file_sql
 from layer4.policy import attempt_cap
+from layer4.quote import answer_from_card
 
 
 def _agent(agent_id, start, end, certified=True, load=1, capacity=20):
@@ -245,6 +248,15 @@ class FillOrderTest(unittest.TestCase):
         changed = override(card, _ctx(agents=[_agent("AG-EVE", "12:00", "21:00")]), "reach", "09:00", "customer asked")
         self.assertIn("18:00", changed["reach"])
         self.assertIn("unstaffed", changed["reach"])
+        self.assertEqual(changed["stored"]["previous_title"], card["title"])
+
+    def test_unstaffed_hour_seven_keeps_the_legal_hour(self):
+        agents = [_agent("AG-EVE", "12:00", "21:00")]
+        card = assemble(_ctx(agents=agents))
+        changed = override(card, _ctx(agents=agents), "reach", "07:00", "customer asked")
+        self.assertIn("07:00 is unstaffed", changed["reach"])
+        self.assertIn("18:00", changed["reach"])
+        self.assertIn("18:00", changed["title"])
 
     def test_staffed_morning_moves_the_hour(self):
         agents = [_agent("AG-EVE", "12:00", "21:00"), _agent("AG-MORN", "08:00", "12:00")]
@@ -316,6 +328,208 @@ class OfferSelectionTest(unittest.TestCase):
     def test_best_offer_is_the_current_red3(self):
         chosen = best_offer(_programs(), _ctx()["hardship_facts"])
         self.assertEqual(chosen["version"], "2026.1")
+
+    def test_late_payroll_is_enough_for_red3_without_a_note(self):
+        facts = dict(_ctx()["hardship_facts"])
+        facts["hardship_level"] = None
+        facts["income_evidence"] = "unknown"
+        facts["late_payroll"] = True
+        card = assemble(_ctx(hardship_facts=facts))
+        self.assertIn("Acknowledge the late payroll", card["do"])
+        self.assertIn("50% for 3 months", card["do"])
+        self.assertIn("HP-LOAN-RED3 version 2026.1", card["policy"])
+        self.assertIn("18:00", card["reach"])
+
+    def test_missing_payroll_and_missing_hardship_is_not_an_offer(self):
+        facts = dict(_ctx()["hardship_facts"])
+        facts["hardship_level"] = None
+        facts["late_payroll"] = False
+        card = assemble(_ctx(hardship_facts=facts, features=_facts(promise_break_count_prior=1)))
+        self.assertNotIn("50%", card["do"])
+        self.assertIn("collections call", card["do"])
+
+    def test_late_payroll_satisfies_required_income_evidence(self):
+        program = dict(current_version(_programs(), "HP-LOAN-RED3"))
+        program["requires_income_evidence"] = True
+        facts = dict(_ctx()["hardship_facts"])
+        facts["hardship_level"] = None
+        facts["income_evidence"] = "unknown"
+        facts["late_payroll"] = True
+        status, reason = evaluate(program, facts)
+        self.assertEqual((status, reason), ("eligible", "fields"))
+        facts["late_payroll"] = False
+        status, reason = evaluate(program, facts)
+        self.assertEqual((status, reason), ("ineligible", "insufficient_evidence"))
+
+
+class OutcomeTest(unittest.TestCase):
+    def test_no_answer_keeps_the_offer_and_moves_the_attempt(self):
+        hours = [
+            {"hour": 9, "rate": 27.1},
+            {"hour": 18, "rate": 62.1},
+            {"hour": 20, "rate": 53.0},
+        ]
+        ctx = _ctx(rpc_hours=hours, agents=[_agent("AG-EVE", "12:00", "21:00")])
+        card = assemble(ctx)
+        nxt = apply_outcome(ctx, "no answer")
+        self.assertIn("50% for 3 months", nxt["do"])
+        self.assertIn("20:00", nxt["title"])
+        self.assertIn("attempt 3 of 3", nxt["reach"])
+        self.assertEqual(nxt["stored"]["rebuilt_from"], "contact")
+        self.assertEqual(card["title"], assemble(ctx)["title"])
+
+    def test_no_answer_at_the_cap_becomes_email(self):
+        ctx = _ctx(features=_facts(outbound_attempts_7d=2))
+        nxt = apply_outcome(ctx, "No answer")
+        self.assertIn("Email", nxt["reach"])
+        self.assertIn("No collector", nxt["you"])
+        self.assertIn("50% for 3 months", nxt["do"])
+
+    def test_proposal_rebuilds_from_the_gate(self):
+        nxt = apply_outcome(_ctx(), "proposal filed")
+        self.assertEqual(nxt["reach"], "")
+        self.assertIn("Hold", nxt["title"])
+        self.assertEqual(nxt["stored"]["rebuilt_from"], "gate")
+
+
+class StoredItemTest(unittest.TestCase):
+    def test_accept_twice_writes_one_accepted_row_and_one_current_item(self):
+        store = DecisionStore(self._dir())
+        card = assemble(_ctx())
+        store.accept(card)
+        store.accept(card)
+        self.assertEqual(len(_read(store.accepted_path)), 1)
+        self.assertEqual(len(store.simulated_rows()), 1)
+        shown = store.current()
+        self.assertEqual(shown["visible"]["title"], card["title"])
+        self.assertEqual(store.current()["visible"]["reach"], shown["visible"]["reach"])
+        self.assertNotIn("62.1", shown["visible"]["title"] + shown["visible"]["why"])
+
+    def test_break_predicate_is_shared_by_the_feature_and_the_live_file(self):
+        pred = prior_break_predicate("p", "2026-09-28")
+        self.assertIn(pred, feature_select("2026-09-28", None))
+        self.assertIn(pred, workable_file_sql())
+        excluded = prior_break_predicate("p", "2026-09-28", "PTP-1")
+        self.assertIn("p.promise_id <> 'PTP-1'", feature_select("2026-09-28", "PTP-1"))
+        self.assertIn(excluded, feature_select("2026-09-28", "PTP-1"))
+
+    def test_layer2_quotes_the_stored_title_and_does_not_dispatch(self):
+        card = assemble(_ctx())
+        self.assertEqual(answer_from_card("What should I do next?", card), card["title"])
+        self.assertIsNone(answer_from_card("What is the broken-promise rate?", card))
+        self.assertTrue(quote_card(card))
+        with self.assertRaises(PermissionError):
+            dispatch_from_layer2(card)
+
+    def test_the_desk_sentence_is_the_card(self):
+        from frontend.server import _brief
+
+        card = assemble(_ctx())
+        file_row = {
+            "attempts_7d": 1,
+            "case_id": "CASE-1",
+            "province": "QC",
+            "time_zone": "America/Toronto",
+            "language": "en",
+            "past_due_cad": "120.00",
+            "past_due_usd": None,
+            "customer_dpd": 40,
+            "active_plans": 0,
+            "preferred_channel": "phone",
+            "phone_type": "mobile",
+            "case_dpd": 40,
+            "treatment": "call",
+            "queue": "mid_stage",
+        }
+        ctx = _ctx()
+        ctx["attempt_cap"] = 3
+        brief = _brief("G-TEST", ctx, card, file_row, None)
+        fields = plate_fields(card)
+        self.assertEqual(brief["headline"], fields["title"])
+        self.assertEqual(brief["do"], fields["do"])
+        self.assertEqual(brief["reach"], fields["reach"])
+        self.assertEqual(brief["you"], fields["you"])
+        self.assertEqual(brief["branches"], fields["branches"])
+        visible = " ".join(brief["why"]) + brief["headline"] + brief["reach"]
+        self.assertNotIn("62.1", visible)
+
+    def test_blank_override_and_accept_through_the_desk_functions(self):
+        import frontend.server as desk
+
+        store = DecisionStore(self._dir())
+        card = assemble(_ctx())
+        desk._CARD = card
+        desk._CTX = _ctx()
+        desk._STORE = store
+        desk._DECISION = {"situation": [], "desk": [], "words": [], "sources": []}
+        accepted = desk.accept_decision()
+        desk.accept_decision()
+        self.assertEqual(len(store.simulated_rows()), 1)
+        self.assertIn("not on the dialer", accepted["message"])
+        blank = desk.override_decision({"line": "reach", "value": "09:00", "reason": " "})
+        self.assertFalse(blank["changed"])
+        self.assertIn("reason", blank["message"])
+
+    def test_http_accept_and_override(self):
+        import json
+        import threading
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+
+        import frontend.server as desk
+
+        store = DecisionStore(self._dir())
+        card = assemble(_ctx())
+        desk._CARD = card
+        desk._CTX = _ctx()
+        desk._STORE = store
+        desk._DECISION = {"title": card["title"], "headline": card["title"], "why": [card["why"]]}
+        server = ThreadingHTTPServer(("127.0.0.1", 0), desk.Desk)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+
+        def post(path, body):
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}",
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request) as response:
+                return json.loads(response.read().decode("utf-8"))
+
+        try:
+            first = post("/api/decision/accept", {})
+            post("/api/decision/accept", {})
+            self.assertIn("not on the dialer", first["message"])
+            self.assertEqual(len(store.simulated_rows()), 1)
+            blank = post("/api/decision/override", {"line": "reach", "value": "07:00", "reason": ""})
+            self.assertFalse(blank["changed"])
+            moved = post("/api/decision/override", {"line": "reach", "value": "07:00", "reason": "customer asked"})
+            self.assertIn("unstaffed", moved["reach"])
+            self.assertIn("18:00", moved["title"])
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/decision") as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            self.assertEqual(payload["headline"], moved["title"])
+            self.assertNotIn("62.1", payload["headline"])
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/shared.js") as response:
+                script = response.read().decode("utf-8")
+            self.assertIn("applyPayload", script)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/dossier.html") as response:
+                dossier = response.read().decode("utf-8")
+            self.assertIn("TRACE.pull", dossier)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/desk.html") as response:
+                desk_page = response.read().decode("utf-8")
+            self.assertIn("Reach them", desk_page)
+            self.assertNotIn("62.1", desk_page)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def _dir(self):
+        import tempfile
+
+        return tempfile.mkdtemp()
 
 
 if __name__ == "__main__":

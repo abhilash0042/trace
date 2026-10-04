@@ -97,22 +97,63 @@ const TRACE = {
       + '<p class="note">' + esc(d.rules) + '</p>'
       + '<p class="src">' + esc(d.policy) + '</p>'
       + ceased
+      + '<label class="note">Hour <input id="hour" placeholder="09:00" /></label>'
       + '<label class="note">Reason <input id="reason" /></label>'
       + '<div class="actions"><button class="pri" id="acc" type="button">Accept</button><button id="ovr" type="button">Override</button></div>'
       + '<div class="toast" id="toast"></div>';
+  },
+  applyPayload(d) {
+    if (!d || !d.title) return;
+    const why = Array.isArray(d.why) ? d.why.filter(Boolean).join(" ") : (d.why || "");
+    this.decision = {
+      golden_id: d.golden_id || "",
+      title: d.title,
+      do: d.do || d.action || "",
+      reach: d.reach || "",
+      you: d.you || "",
+      branches: d.branches || [],
+      why: why,
+      rules: d.rules || "",
+      policy: d.policy || ""
+    };
+  },
+  pull(done) {
+    const finish = typeof done === "function" ? done : function () {};
+    fetch("/api/decision").then((response) => response.json()).then((data) => {
+      TRACE.applyPayload(data);
+      finish();
+    }).catch(() => finish());
   },
   bindPlate() {
     const acc = document.getElementById("acc");
     const ovr = document.getElementById("ovr");
     const toast = document.getElementById("toast");
     const reason = document.getElementById("reason");
+    const hour = document.getElementById("hour");
     if (!acc || !toast) return;
-    acc.onclick = () => { toast.textContent = "Accepted. This card is not on the dialer."; };
+    const post = (path, body) => fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {})
+    }).then((response) => response.json());
+    acc.onclick = () => {
+      post("/api/decision/accept", {}).then((data) => {
+        toast.textContent = data.message || "Accepted. This card is not on the dialer.";
+      }).catch(() => {
+        toast.textContent = "Accepted. This card is not on the dialer.";
+      });
+    };
     ovr.onclick = () => {
       const text = reason ? reason.value : "";
-      toast.textContent = text.trim()
-        ? "Override stored. The other lines stay in agreement only when the change is still legal."
-        : "A reason is required. The card did not change.";
+      if (!text.trim()) {
+        toast.textContent = "A reason is required. The card did not change.";
+        return;
+      }
+      post("/api/decision/override", { line: "reach", value: hour ? hour.value : "", reason: text }).then((data) => {
+        toast.textContent = data.message || data.title || "";
+      }).catch(() => {
+        toast.textContent = "Override stored. The other lines stay in agreement only when the change is still legal.";
+      });
     };
   },
   esc(value) {

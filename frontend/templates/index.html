@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trace · five rooms</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,560&family=Outfit:wght@340;480;560&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#12110f; --ink:#f3eee6; --muted:#9c9286; --line:#2c2924; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: Outfit, system-ui, sans-serif; }
+    a { color: inherit; text-decoration: none; }
+    header { display: flex; justify-content: space-between; gap: 24px; padding: 28px 36px 8px; align-items: flex-end; }
+    .mark { font-family: Fraunces, Georgia, serif; font-size: 28px; font-weight: 500; letter-spacing: -0.03em; }
+    .mark span { color: var(--muted); font-family: Outfit, sans-serif; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; margin-left: 12px; }
+    p.lede { max-width: 460px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; text-align: right; }
+    main { padding: 12px 20px 28px; display: grid; gap: 10px; }
+    article { display: grid; grid-template-columns: 92px 1.1fr 1.4fr auto; gap: 22px; align-items: center; min-height: 118px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 18px; background: #171613; transition: border-color .35s ease, transform .35s ease; }
+    article:hover { border-color: #5c5348; transform: translateY(-2px); }
+    .swatch { height: 72px; border-radius: 12px; position: relative; overflow: hidden; }
+    .swatch i { position: absolute; inset: auto 10px 10px auto; width: 18px; height: 18px; border-radius: 50%; }
+    .num { font-size: 12px; letter-spacing: 0.18em; color: var(--muted); }
+    h2 { margin: 4px 0 0; font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 32px; letter-spacing: -0.03em; }
+    .what { color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+    .open { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; border: 1px solid #4a433b; border-radius: 999px; padding: 10px 14px; }
+    article:hover .open { background: #f3eee6; color: #171613; border-color: #f3eee6; }
+    footer { padding: 4px 36px 28px; color: var(--muted); font-size: 12px; letter-spacing: 0.04em; }
+    @media (max-width: 860px) {
+      header { flex-direction: column; align-items: flex-start; }
+      p.lede { text-align: left; }
+      article { grid-template-columns: 64px 1fr; }
+      .what, .open { grid-column: 2; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="mark">Trace <span>Maple collections</span></div>
+    <p class="lede">Five rooms for the same product. One customer, a question with its working, and a next action a person can accept or override. Open each, then pick one.</p>
+  </header>
+  <main>
+    <a href="atlas.html"><article>
+      <div class="swatch" style="background:#1c1a16"><i style="background:#d7b07a"></i></div>
+      <div><div class="num">01</div><h2>Atlas</h2></div>
+      <div class="what">A quiet constellation of the five systems. Drag it. Click a source. Ask from the column beside it.</div>
+      <div class="open">Open</div>
+    </article></a>
+    <a href="ledger.html"><article>
+      <div class="swatch" style="background:#f3eee6"><i style="background:#8c2f3b"></i></div>
+      <div><div class="num">02</div><h2>Ledger</h2></div>
+      <div class="what">A paper desk. The answer is set in type. A small island at the top keeps the figure you just asked for.</div>
+      <div class="open">Open</div>
+    </article></a>
+    <a href="signal.html"><article>
+      <div class="swatch" style="background:#10161a"><i style="background:#8fd0c6"></i></div>
+      <div><div class="num">03</div><h2>Signal</h2></div>
+      <div class="what">The working console. Ask, the book, one person, the decision, and the quality report share one shell.</div>
+      <div class="open">Open</div>
+    </article></a>
+    <a href="reach.html"><article>
+      <div class="swatch" style="background:#171b14"><i style="background:#e2b15a"></i></div>
+      <div><div class="num">04</div><h2>Reach</h2></div>
+      <div class="what">A slow film of the book. Scrub the day on a metal ribbon and the right-party rate follows your hand.</div>
+      <div class="open">Open</div>
+    </article></a>
+    <a href="dossier.html"><article>
+      <div class="swatch" style="background:#2a211c"><i style="background:#c4784a"></i></div>
+      <div><div class="num">05</div><h2>Dossier</h2></div>
+      <div class="what">One customer, held as a stack of plates. Turn them. Open identity, the accounts, or the recommendation.</div>
+      <div class="open">Open</div>
+    </article></a>
+  </main>
+  <footer>As of 28 September 2026 · figures are from the measured book, the person is the dictionary’s worked example.</footer>
+</body>
+</html>

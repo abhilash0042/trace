@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trace · Atlas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,560&family=Outfit:wght@340;460;560&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#131210; --ink:#f4eee4; --muted:#a89c8c; --line:#343027; --gold:#d7b07a; --panel:#1b1916; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: Outfit, system-ui, sans-serif; }
+    button, input { font: inherit; color: inherit; background: none; border: 0; }
+    button { cursor: pointer; }
+    .app { height: 100%; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(340px, 0.8fr); }
+    .stage { position: relative; min-height: 420px; }
+    canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .labels { position: absolute; inset: 0; pointer-events: none; }
+    .tag { position: absolute; left: 0; top: 0; text-align: center; }
+    .tag b { display: block; font-size: 11px; letter-spacing: 0.16em; font-weight: 560; }
+    .tag span { color: var(--muted); font-size: 11px; }
+    .hint { position: absolute; left: 28px; bottom: 22px; color: var(--muted); font-size: 12px; letter-spacing: 0.08em; }
+    .top { position: absolute; left: 28px; top: 22px; z-index: 2; }
+    .top a { color: var(--muted); text-decoration: none; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+    .word { font-family: Fraunces, Georgia, serif; font-size: 22px; margin-top: 8px; }
+    aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+    .tabs { display: flex; gap: 18px; padding: 22px 26px 0; }
+    .tabs button { color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; font-size: 12px; padding-bottom: 8px; border-bottom: 1px solid transparent; }
+    .tabs button.on { color: var(--ink); border-color: var(--gold); }
+    .body { padding: 18px 26px 28px; overflow: auto; }
+    h1 { font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 34px; letter-spacing: -0.03em; line-height: 1.05; margin: 0 0 8px; }
+    .sub { color: var(--muted); font-size: 14px; line-height: 1.45; margin: 0 0 16px; }
+    .ask { display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    .ask input { flex: 1; outline: none; padding: 8px 0; }
+    .ask button.go { color: var(--gold); letter-spacing: 0.12em; text-transform: uppercase; font-size: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
+    .chips button { border: 1px solid var(--line); border-radius: 999px; padding: 7px 10px; font-size: 12.5px; color: var(--muted); }
+    .chips button:hover, .chips button.on { color: var(--ink); border-color: var(--gold-dim, #8d7048); }
+    .figure { font-family: Fraunces, Georgia, serif; font-size: 42px; letter-spacing: -0.03em; margin: 8px 0 4px; }
+    .note, .cov, .src { color: var(--muted); font-size: 13px; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13.5px; }
+    th { text-align: left; color: var(--muted); font-weight: 460; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    td { padding: 9px 0; border-bottom: 1px solid #2a2722; }
+    td.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .src { margin-top: 12px; }
+    .node-card { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+    .k, .kicker { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); }
+    .lead { line-height: 1.45; }
+    .decision { display: grid; gap: 10px; }
+    .decision .card { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+    .rowbtns { display: flex; gap: 8px; margin-top: 8px; }
+    .rowbtns button { border-radius: 999px; padding: 8px 12px; border: 1px solid var(--line); }
+    .rowbtns button.pri { background: var(--gold); color: #1a140c; border-color: var(--gold); }
+    .toast { color: var(--gold); font-size: 13px; min-height: 1.2em; }
+    @media (max-width: 980px) { .app { grid-template-columns: 1fr; height: auto; } .stage { height: 68vh; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="stage">
+      <div class="top"><a href="index.html">All rooms</a><div class="word">Atlas</div></div>
+      <canvas id="c"></canvas>
+      <div class="labels" id="labels"></div>
+      <div class="hint">Drag to turn · click a system</div>
+    </div>
+    <aside>
+      <div class="tabs">
+        <button class="on" data-tab="ask">Ask</button>
+        <button data-tab="person">Person</button>
+        <button data-tab="decision">Decision</button>
+      </div>
+      <div class="body" id="body"></div>
+    </aside>
+  </div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="shared.js"></script>
+  <script>
+    const specs = [
+      { name: "CRM", sub: "1.02M", p: [0, 0.65, 0], copy: "System of record for the legal name. 1,020,000 rows. Every later join prefers this id." },
+      { name: "Cards", sub: "550k", p: [-1.7, 0.05, 0.35], copy: "489,270 of 550,000 card people reach a CRM id through the account bridge. No name match for them." },
+      { name: "Lending", sub: "340k", p: [-1.15, -1.25, -0.15], copy: "304,015 of 340,000 borrowers bridge directly. Joint holders stay other people." },
+      { name: "Deposits", sub: "644k CIFs", p: [1.35, -1.05, 0.25], copy: "626,824 of 644,202 deposit CIFs reach CRM through the account. Bureau hangs off this same CIF." },
+      { name: "Bureau", sub: "495k linked", p: [2.25, 0.4, -0.45], copy: "495,420 deposit CIFs have a bureau row. 148,782 do not, and they stay visible as unmatched." },
+      { name: "Cases", sub: "367k", p: [0.2, 1.85, -0.15], copy: "367,229 cases. A one-character repair, anchored on the case’s own accounts, is audited in id_repair." }
+    ];
+    const links = [[0,1],[0,2],[0,3],[3,4],[0,5],[1,5],[2,5]];
+    const canvas = document.getElementById("c");
+    const labelBox = document.getElementById("labels");
+    let selected = 0;
+    const labelEls = specs.map((s) => {
+      const d = document.createElement("div");
+      d.className = "tag";
+      d.innerHTML = "<b>" + s.name + "</b><span>" + s.sub + "</span>";
+      labelBox.appendChild(d);
+      return d;
+    });
+    let renderer, scene, camera, group, meshes;
+    function boot() {
+      if (!window.THREE) { document.querySelector(".hint").textContent = "Graph needs a network connection for Three.js."; return; }
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(42, 1, 0.1, 40);
+      camera.position.set(0, 0.45, 8.4);
+      scene.add(new THREE.AmbientLight(0xf4eee4, 0.55));
+      const key = new THREE.DirectionalLight(0xd7b07a, 1.15);
+      key.position.set(3, 4, 6);
+      scene.add(key);
+      group = new THREE.Group();
+      scene.add(group);
+      const geo = new THREE.SphereGeometry(0.16, 28, 28);
+      meshes = specs.map((s) => {
+        const mat = new THREE.MeshStandardMaterial({ color: 0xd7b07a, metalness: 0.62, roughness: 0.32, emissive: 0x000000 });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(s.p[0], s.p[1], s.p[2]);
+        group.add(m);
+        return m;
+      });
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x8d7048, transparent: true, opacity: 0.7 });
+      links.forEach(([a, b]) => {
+        const g = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3().fromArray(specs[a].p),
+          new THREE.Vector3().fromArray(specs[b].p)
+        ]);
+        group.add(new THREE.Line(g, lineMat));
+      });
+      paintSelect();
+      const v = new THREE.Vector3();
+      const ray = new THREE.Raycaster();
+      let drag = false, moved = 0, lx = 0, ly = 0;
+      function fit() {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / Math.max(h, 1);
+        camera.updateProjectionMatrix();
+      }
+      canvas.addEventListener("pointerdown", (e) => { drag = true; moved = 0; lx = e.clientX; ly = e.clientY; });
+      window.addEventListener("pointerup", (e) => {
+        if (!drag) return;
+        drag = false;
+        if (moved < 6) {
+          const r = canvas.getBoundingClientRect();
+          const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+          ray.setFromCamera(ndc, camera);
+          const hit = ray.intersectObjects(meshes)[0];
+          if (hit) { selected = meshes.indexOf(hit.object); paintSelect(); showNode(); }
+        }
+      });
+      window.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - lx, dy = e.clientY - ly;
+        moved += Math.abs(dx) + Math.abs(dy);
+        group.rotation.y += dx * 0.005;
+        group.rotation.x += dy * 0.003;
+        lx = e.clientX; ly = e.clientY;
+      });
+      function frame() {
+        requestAnimationFrame(frame);
+        if (!drag) group.rotation.y += 0.0012;
+        fit();
+        meshes.forEach((m, i) => {
+          v.copy(m.position);
+          group.localToWorld(v);
+          v.project(camera);
+          const w = canvas.clientWidth, h = canvas.clientHeight;
+          const x = Math.min(w - 72, Math.max(72, (v.x * 0.5 + 0.5) * w));
+          const y = Math.min(h - 36, Math.max(48, (-v.y * 0.5 + 0.5) * h));
+          labelEls[i].style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-160%)";
+          labelEls[i].style.opacity = v.z < 1 ? "1" : "0";
+        });
+        renderer.render(scene, camera);
+      }
+      frame();
+    }
+    function paintSelect() {
+      if (!meshes) return;
+      meshes.forEach((m, i) => {
+        m.material.emissive.set(i === selected ? 0x5a3e18 : 0x000000);
+        m.scale.setScalar(i === selected ? 1.35 : 1);
+        labelEls[i].style.color = i === selected ? "#f4eee4" : "#a89c8c";
+      });
+    }
+    function showNode() {
+      const s = specs[selected];
+      const slot = document.getElementById("node-slot");
+      if (!slot) return;
+      slot.innerHTML = '<div class="k">' + s.name + '</div><p class="sub">' + s.copy + '</p>';
+    }
+    const panes = {
+      ask() {
+        return '<h1>Ask the book.</h1><p class="sub">As of 28 September 2026. The figure comes from certified SQL. The graph is who that SQL is about.</p>'
+          + '<form class="ask" id="ask"><input id="q" placeholder="Broken promises, queues, reach, cost…" autocomplete="off" /><button class="go" type="submit">Ask</button></form>'
+          + '<div class="chips" id="chips"></div><div id="out"></div><div class="node-card" id="node-slot"></div>';
+      },
+      person() {
+        const p = TRACE.person;
+        return '<div class="k">Worked example</div><h1>' + p.name + '</h1><p class="sub">' + p.line + '</p>'
+          + p.sources.map((s) => '<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0"><span>' + s[0] + '</span><span class="note">' + s[1] + '</span></div>').join("")
+          + '<p class="cov" style="margin-top:14px">' + p.conf + '</p>';
+      },
+      decision() {
+        const d = TRACE.decision;
+        return '<div class="k">Next action</div><h1>' + d.title + '</h1><p class="sub">' + d.why + '</p><div class="decision"><div class="card"><div class="k">Rules first</div><p class="sub" style="margin:8px 0 0">' + d.rules + '</p></div><div class="card"><div class="k">Reasons</div><p class="sub" style="margin:8px 0 0">' + d.reasons + '</p><p class="src">' + d.policy + '</p><div class="rowbtns"><button class="pri" id="acc">Accept</button><button id="ovr">Override</button></div><div class="toast" id="toast"></div></div></div>';
+      }
+    };
+    let tab = "ask";
+    function mount(next) {
+      tab = next;
+      document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+      document.getElementById("body").innerHTML = panes[tab]();
+      if (tab === "ask") {
+        TRACE.chips(document.getElementById("chips"), (key, btn) => {
+          document.querySelectorAll(".chips button").forEach((x) => x.classList.remove("on"));
+          btn.classList.add("on");
+          document.getElementById("q").value = TRACE.questions[key].q;
+          TRACE.render(document.getElementById("out"), key);
+        });
+        document.getElementById("ask").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const key = TRACE.match(document.getElementById("q").value);
+          TRACE.render(document.getElementById("out"), key);
+        });
+        showNode();
+      }
+      if (tab === "decision") {
+        document.getElementById("acc").onclick = () => document.getElementById("toast").textContent = "Accepted. Logged for the agent.";
+        document.getElementById("ovr").onclick = () => document.getElementById("toast").textContent = "Override needs a reason. Nothing was sent.";
+      }
+    }
+    document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => mount(b.dataset.tab));
+    mount("ask");
+    boot();
+  </script>
+</body>
+</html>

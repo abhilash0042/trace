@@ -19,8 +19,14 @@ venv/
 
 # Local analysis scratch (regenerate if needed)
 scripts/*.json
+scripts/_dq_*.py
 scripts/missing_summary.txt
 scripts/schema_brief.txt
+
+# Media & recordings
+*.mp4
+*.mov
+*.avi
 
 # One-off local exports
 Maple_Collections_Full_Data_Analysis.docx

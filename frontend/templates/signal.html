@@ -64,6 +64,7 @@
   </div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="shared.js"></script>
+  <script src="live_decision.js"></script>
   <script>
     const canvas = document.getElementById("c");
     if (window.THREE) {
@@ -115,7 +116,7 @@
       },
       decision() {
         const d = TRACE.decision;
-        return '<div class="asof">NEXT ACTION · RULES BEFORE THE MODEL</div><h1>' + d.title + '</h1><div class="grid"><div class="card"><div class="kicker">Gate</div><p class="lead">' + d.rules + '</p></div><div class="card"><div class="kicker">Why this, not a chase</div><p class="lead">' + d.reasons + '</p><p class="src">' + d.policy + '</p><div class="actions"><button class="pri" id="acc">Accept</button><button id="ovr">Override</button></div><div class="toast" id="toast"></div></div></div>';
+        return TRACE.plate(d);
       },
       quality() {
         return '<div class="asof">LAYER 1 · NOTHING SILENTLY DROPPED</div><h1>Repairs you can audit.</h1><div class="grid"><div class="card"><div class="figure">246,750</div><p class="note">Invalid snapshot customer ids repaired. Same account, one valid partner, one character away.</p></div><div class="card"><div class="figure">3,067</div><p class="note">Invalid snapshot ids with no partner. They are quarantined, still in the reconciliation.</p></div></div><div class="card" style="margin-top:12px"><div class="kicker">Cases</div><p class="lead">9,600 case rows had exactly one account-anchored repair. 54 pairs wait for a person. 711 had no candidate.</p><p class="src">Any-date measurement. The publish count is reprinted after the case-open-date filter.</p></div>';
@@ -137,8 +138,7 @@
         };
       }
       if (tab === "decision") {
-        document.getElementById("acc").onclick = () => document.getElementById("toast").textContent = "Accepted. Override reason left empty.";
-        document.getElementById("ovr").onclick = () => document.getElementById("toast").textContent = "Override is waiting on a reason.";
+        TRACE.bindPlate();
       }
     }
     document.querySelectorAll("nav.side button").forEach((b) => b.onclick = () => mount(b.dataset.tab));

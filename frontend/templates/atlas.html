@@ -75,6 +75,7 @@
   </div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="shared.js"></script>
+  <script src="live_decision.js"></script>
   <script>
     const specs = [
       { name: "CRM", sub: "1.02M", p: [0, 0.65, 0], copy: "System of record for the legal name. 1,020,000 rows. Every later join prefers this id." },
@@ -201,7 +202,7 @@
       },
       decision() {
         const d = TRACE.decision;
-        return '<div class="k">Next action</div><h1>' + d.title + '</h1><p class="sub">' + d.why + '</p><div class="decision"><div class="card"><div class="k">Rules first</div><p class="sub" style="margin:8px 0 0">' + d.rules + '</p></div><div class="card"><div class="k">Reasons</div><p class="sub" style="margin:8px 0 0">' + d.reasons + '</p><p class="src">' + d.policy + '</p><div class="rowbtns"><button class="pri" id="acc">Accept</button><button id="ovr">Override</button></div><div class="toast" id="toast"></div></div></div>';
+        return TRACE.plate(d);
       }
     };
     let tab = "ask";
@@ -224,8 +225,7 @@
         showNode();
       }
       if (tab === "decision") {
-        document.getElementById("acc").onclick = () => document.getElementById("toast").textContent = "Accepted. Logged for the agent.";
-        document.getElementById("ovr").onclick = () => document.getElementById("toast").textContent = "Override needs a reason. Nothing was sent.";
+        TRACE.bindPlate();
       }
     }
     document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => mount(b.dataset.tab));

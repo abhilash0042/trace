@@ -54,6 +54,7 @@
   </div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="shared.js"></script>
+  <script src="live_decision.js"></script>
   <script>
     const plates = [
       { id: "identity", name: "Identity", color: 0xc4784a },
@@ -73,7 +74,7 @@
         accounts: '<div class="kicker">What each system owns</div><h1>Three products, one person.</h1>'
           + p.accounts.map((s) => '<div class="line"><span>' + s[0] + ' · ' + s[1] + '</span><span class="note">' + s[2] + '</span></div>').join("")
           + '<p class="note">Balances stay on the product. The person record does not sum them by joining raw tables.</p>',
-        decision: '<div class="kicker">Next action</div><h1>' + d.title + '</h1><p class="lead">' + d.why + '</p><p class="note">' + d.rules + '</p><p class="note">' + d.reasons + '</p><p class="src">' + d.policy + '</p><div class="actions"><button class="pri" id="acc">Accept</button><button id="ovr">Override</button></div><div class="toast" id="toast"></div>',
+        decision: TRACE.plate(d),
         ask: '<div class="kicker">Same book</div><h1>Ask from this file.</h1><form class="ask" id="ask"><input id="q" placeholder="Promises, queues, reach…" autocomplete="off" /><button type="submit">Ask</button></form><div class="chips" id="chips"></div><div id="out"></div>'
       };
       aside.innerHTML = tabs + bodies[open];
@@ -91,8 +92,7 @@
         };
       }
       if (open === "decision") {
-        document.getElementById("acc").onclick = () => document.getElementById("toast").textContent = "Accepted on this file.";
-        document.getElementById("ovr").onclick = () => document.getElementById("toast").textContent = "Override needs a reason before it counts.";
+        TRACE.bindPlate();
       }
     }
     const canvas = document.getElementById("c");

@@ -58,6 +58,7 @@
   <article class="sheet" id="sheet"></article>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="shared.js"></script>
+  <script src="live_decision.js"></script>
   <script>
     const canvas = document.getElementById("c");
     if (window.THREE) {
@@ -114,7 +115,7 @@
       },
       decision() {
         const d = TRACE.decision;
-        return '<a class="back" href="index.html">All rooms</a><h1>' + d.title + '</h1><p class="lead">' + d.why + '</p><div class="rule"><span>Rules</span><div>' + d.rules + '</div></div><div class="rule"><span>Reasons</span><div>' + d.reasons + '</div></div><p class="src">' + d.policy + '</p><div class="actions"><button class="pri" id="acc">Accept</button><button id="ovr">Override</button></div><div class="toast" id="toast"></div>';
+        return TRACE.plate(d);
       }
     };
     function mount(tab) {
@@ -137,8 +138,7 @@
         };
       }
       if (tab === "decision") {
-        document.getElementById("acc").onclick = () => document.getElementById("toast").textContent = "Accepted. The agent’s choice is the record.";
-        document.getElementById("ovr").onclick = () => document.getElementById("toast").textContent = "Hold for a reason. The recommendation stays put.";
+        TRACE.bindPlate();
       }
     }
     document.querySelectorAll(".island button").forEach((b) => b.onclick = () => mount(b.dataset.tab));

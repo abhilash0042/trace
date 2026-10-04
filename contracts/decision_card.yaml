@@ -1,0 +1,42 @@
+# Collector card. Visible lines are the instruction. Stored fields stay off the plate.
+feature_set_version: feature_set_v1
+release_id: layer1-asof-2026-09-28-r2
+business_as_of: "2026-09-28"
+visible_fields:
+  - title
+  - do
+  - reach
+  - you
+  - branches
+  - why
+  - rules
+  - policy
+stored_fields:
+  - release_id
+  - business_as_of
+  - feature_set_version
+  - identity_rule_version
+  - policy_version
+  - test_cell
+forbidden_visible:
+  - gender
+  - marital
+  - citizenship
+  - household
+  - dependant
+  - dependent
+  - newcomer
+  - accessibility
+  - vulnerability
+  - vulnerable
+  - test_cell
+  - challenger
+  - priority_score
+  - uplift
+  - auc_at_validation
+  - experiment
+hold_reach_must_be_empty: true
+digital_action_kinds:
+  - email
+  - wait
+  - hold

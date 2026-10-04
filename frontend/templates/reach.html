@@ -75,13 +75,7 @@
     </section>
     <section>
       <div class="top"><a href="index.html">All rooms</a><span>04 · Decision</span></div>
-      <div class="kicker">Ryan J Mitchell · worked example</div>
-      <h1>Call at 18:00, with a plan.</h1>
-      <div class="card">
-        <p class="lead">Rules are clear: no cease-contact, no insolvency hold, inside hours, one of three attempts used. Payroll is 9 days late and two promises broke in 90 days, so the chase waits.</p>
-        <div class="actions"><button class="pri" id="acc">Accept</button><button id="ovr">Override</button></div>
-        <div class="toast" id="toast"></div>
-      </div>
+      <div id="decision-card"></div>
     </section>
     <section>
       <div class="top"><a href="index.html">All rooms</a><span>05 · Ask</span></div>
@@ -94,6 +88,7 @@
   <div class="dots" id="dots"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="shared.js"></script>
+  <script src="live_decision.js"></script>
   <script>
     const hours = [[8,31.1,7322],[9,27.1,10955],[10,26.9,12845],[11,32.8,12826],[12,40.2,10857],[13,36.6,11935],[14,37.0,11842],[15,38.8,11869],[16,43.4,13556],[17,61.2,15952],[18,62.1,17712],[19,59.2,16079],[20,53.0,8820]];
     document.getElementById("prom").innerHTML = "<tbody>" + TRACE.questions.breaks.rows.map((r) => "<tr><td>" + r[0] + " prior</td><td class='n'>" + r[1] + "</td><td class='n'>" + r[2] + "</td></tr>").join("") + "</tbody>";
@@ -155,8 +150,8 @@
     } else {
       showHour(10);
     }
-    document.getElementById("acc").onclick = () => document.getElementById("toast").textContent = "Accepted for 18:00.";
-    document.getElementById("ovr").onclick = () => document.getElementById("toast").textContent = "Override waits for a reason.";
+    document.getElementById("decision-card").innerHTML = TRACE.plate(TRACE.decision);
+    TRACE.bindPlate();
     TRACE.chips(document.getElementById("chips"), (key, btn) => {
       document.querySelectorAll(".chips button").forEach((x) => x.classList.remove("on"));
       btn.classList.add("on");

@@ -1,0 +1,201 @@
+feature_set_version: feature_set_v1
+observation: current_reconstruction
+features:
+  - name: max_current_dpd
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: max_dpd_primary_open
+    type: INTEGER
+    window: as_of
+    missing_rule: unknown stays null
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: overdue_cad
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: past_due_cad
+    type: DECIMAL
+    window: as_of
+    missing_rule: null stays null and is never added to USD
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: overdue_usd
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: past_due_usd
+    type: DECIMAL
+    window: as_of
+    missing_rule: null stays null and is never added to CAD
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: outbound_attempts_7d
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: attempts_7d
+    type: BIGINT
+    window: "[2026-09-22, 2026-09-29)"
+    missing_rule: null stays null. System and inbound rows are already excluded
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: outbound_attempts_30d
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: attempts_30d
+    type: BIGINT
+    window: "[2026-08-30, 2026-09-29)"
+    missing_rule: null stays null
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: rpc_30d
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: rpc_30d
+    type: BIGINT
+    window: "[2026-08-30, 2026-09-29)"
+    missing_rule: null stays null
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: prior_rpc_rate_30d
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: rpc_30d / attempts_30d
+    type: DOUBLE
+    window: "[2026-08-30, 2026-09-29)"
+    missing_rule: denominator 0 yields null and coverage not_applicable
+    sensitivity: none
+    allowed_use: explanation
+    ranker_may_override: false
+  - name: prior_rpc_support_30d
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: attempts_30d
+    type: BIGINT
+    window: "[2026-08-30, 2026-09-29)"
+    missing_rule: support count beside the rate. Null when attempts are null
+    sensitivity: none
+    allowed_use: explanation
+    ranker_may_override: false
+  - name: n_open_cases
+    version: feature_set_v1
+    grain: golden_id
+    source_table: case_registry
+    source_column: outcome is empty
+    type: BIGINT
+    window: as_of
+    missing_rule: count of open cases. Zero means none were found
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: worst_open_case_id
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: worst_open_case_id
+    type: VARCHAR
+    window: as_of
+    missing_rule: null when the customer row has no representative open case
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: n_active_plans
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: n_active_plans
+    type: BIGINT
+    window: as_of
+    missing_rule: zero means none were found
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: promise_break_count_prior
+    version: feature_set_v1
+    grain: golden_id
+    source_table: promise_event
+    source_column: status = broken and resolution_date on or before as_of
+    type: BIGINT
+    window: on or before as_of
+    missing_rule: the promise being decided is excluded. Zero means none were found
+    sensitivity: none
+    allowed_use: decision
+    ranker_may_override: false
+  - name: cease_contact
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: cease_contact
+    type: BOOLEAN
+    window: as_of
+    missing_rule: null is not permission
+    sensitivity: none
+    allowed_use: explanation
+    ranker_may_override: false
+  - name: deceased
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: deceased
+    type: BOOLEAN
+    window: as_of
+    missing_rule: null is not permission
+    sensitivity: none
+    allowed_use: explanation
+    ranker_may_override: false
+  - name: bankruptcy
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: bankruptcy
+    type: BOOLEAN
+    window: as_of
+    missing_rule: null is not permission
+    sensitivity: none
+    allowed_use: explanation
+    ranker_may_override: false
+  - name: consumer_proposal
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: consumer_proposal
+    type: BOOLEAN
+    window: as_of
+    missing_rule: null is not permission
+    sensitivity: none
+    allowed_use: explanation
+    ranker_may_override: false
+  - name: national_dncl_telemarketing_only
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: national_dncl_telemarketing_only
+    type: BOOLEAN
+    window: as_of
+    missing_rule: telemarketing flag. It does not create a collections hold
+    sensitivity: none
+    allowed_use: explanation
+    ranker_may_override: false
+  - name: internal_do_not_call
+    version: feature_set_v1
+    grain: golden_id
+    source_table: c360_customer
+    source_column: internal_do_not_call
+    type: BOOLEAN
+    window: as_of
+    missing_rule: blocks a call. It is not the four-flag hold
+    sensitivity: none
+    allowed_use: explanation
+    ranker_may_override: false

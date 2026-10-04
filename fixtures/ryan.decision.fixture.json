@@ -1,0 +1,12 @@
+{
+  "fixture": true,
+  "name": "Ryan J Mitchell",
+  "note": "Dictionary worked example. Not a live file from the extract.",
+  "title": "Offer the 3-month plan, then call at 18:00.",
+  "do": "Acknowledge the late payroll. Offer the plan before asking for the full amount.",
+  "reach": "Primary phone · 18:00 local · attempt 2 of 3.",
+  "you": "This file is yours.",
+  "why": "Payroll is late and two recent promises already broke.",
+  "rules": "Illustrative only. This fixture is not a row in c360_customer.",
+  "policy": "Worked example."
+}

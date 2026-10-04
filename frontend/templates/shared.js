@@ -78,12 +78,49 @@ const TRACE = {
       ["Deposit", "Chequing", "Payroll 9 days late"]
     ]
   },
-  decision: {
-    title: "Offer the 3-month plan, then call at 18:00.",
-    why: "Pressure is the wrong next step. Payroll is late and two recent promises already broke.",
-    rules: "No cease-contact. No insolvency or deceased hold. Inside permitted hours. One of three attempts used this week.",
-    reasons: "Payroll credit 9 days late. Two broken promises in 90 days. Right-party contact is strongest at 18:00 on this book.",
-    policy: "Eligibility checked against the hardship programme rules before the offer is shown."
+  decision: null,
+  plate(d) {
+    if (!d || !d.title) {
+      return '<div class="kicker">Next action</div><p class="lead">The live card has not been published.</p>';
+    }
+    const esc = TRACE.esc;
+    const branches = (d.branches || []).map((b) => "<li><b>" + esc(b.if) + ".</b> " + esc(b.title) + "</li>").join("");
+    const ceased = TRACE.ceased && TRACE.ceased.title
+      ? '<div class="note"><b>A ceased file, beside this one.</b> ' + esc(TRACE.ceased.title) + " Reach them: " + esc(TRACE.ceased.reach || "empty") + ".</div>"
+      : "";
+    return '<div class="kicker">File ' + esc(d.golden_id || "") + '</div><h1>' + esc(d.title) + '</h1>'
+      + '<p class="note"><b>Do this.</b> ' + esc(d.do) + '</p>'
+      + '<p class="note"><b>Reach them.</b> ' + esc(d.reach || "No reach line.") + '</p>'
+      + '<p class="note"><b>You.</b> ' + esc(d.you) + '</p>'
+      + '<div class="note"><b>If this happens.</b><ul>' + branches + '</ul></div>'
+      + '<p class="lead">' + esc(d.why) + '</p>'
+      + '<p class="note">' + esc(d.rules) + '</p>'
+      + '<p class="src">' + esc(d.policy) + '</p>'
+      + ceased
+      + '<label class="note">Reason <input id="reason" /></label>'
+      + '<div class="actions"><button class="pri" id="acc" type="button">Accept</button><button id="ovr" type="button">Override</button></div>'
+      + '<div class="toast" id="toast"></div>';
+  },
+  bindPlate() {
+    const acc = document.getElementById("acc");
+    const ovr = document.getElementById("ovr");
+    const toast = document.getElementById("toast");
+    const reason = document.getElementById("reason");
+    if (!acc || !toast) return;
+    acc.onclick = () => { toast.textContent = "Accepted. This card is not on the dialer."; };
+    ovr.onclick = () => {
+      const text = reason ? reason.value : "";
+      toast.textContent = text.trim()
+        ? "Override stored. The other lines stay in agreement only when the change is still legal."
+        : "A reason is required. The card did not change.";
+    };
+  },
+  esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   },
   match(text) {
     const t = (text || "").toLowerCase();
